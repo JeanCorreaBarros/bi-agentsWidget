@@ -27,9 +27,11 @@ clave resulta ser de otro agente, lo avisa y no chatea.
   `Documentos/Bi-Agents/<agente>`), nueva conversación, historial, copiar la
   última respuesta, abrir el panel web, vinculación y salir.
 - Campo de escribir: a la izquierda, el altavoz para leer las respuestas en
-  voz alta; a la derecha, enviar. La X de arriba cierra y vuelve al orbe.
+  voz alta; a la derecha, enviar. La X de arriba cierra y deja solo el rostro
+  flotando.
 
-Si el agente no tiene rostro, se muestra el orbe animado en su lugar.
+Todo agente tiene rostro: si nunca se eligió uno, el gateway envía el de
+Valeria por defecto.
 
 ## Desarrollo
 
