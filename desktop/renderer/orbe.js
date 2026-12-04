@@ -45,15 +45,44 @@ function refrescarOpacidad() {
   orbe.style.opacity = String(cerca || reclamando ? 1 : opacidadReposo);
 }
 
+/**
+ * El rostro del agente en la burbuja. Ya no hay orbe: si el agente no tiene
+ * foto, o la foto no carga (sin red, gateway caído, URL vieja), se muestra el
+ * logo de Bi-Agents en vez de un círculo vacío. La foto se precarga antes de
+ * ponerla, para saber si de verdad existe.
+ */
+const LOGO = "../assets/logo.png";
+let fotoPedida = null;
+
+function aplicarFoto(url) {
+  const foto = typeof url === "string" && /^https?:\/\//i.test(url) ? url : "";
+  fotoPedida = foto;
+  orbe.classList.add("con-foto");
+
+  const usarLogo = () => {
+    if (fotoPedida !== foto) return; // llegó otra foto mientras tanto
+    orbe.classList.add("con-logo");
+    orbe.style.setProperty("--foto", `url("${LOGO}")`);
+  };
+  if (!foto) return usarLogo();
+
+  const img = new Image();
+  img.onload = () => {
+    if (fotoPedida !== foto) return;
+    orbe.classList.remove("con-logo");
+    orbe.style.setProperty("--foto", `url("${foto.replace(/"/g, "%22")}")`);
+  };
+  img.onerror = usarLogo;
+  img.src = foto;
+}
+
+// Desde el primer instante se ve el logo, nunca un círculo vacío.
+aplicarFoto("");
+
 /** Tamaño y transparencia, ajustables desde la configuración. */
 function aplicarAspecto(c) {
   if (c?.color) aplicarColor(c.color);
-  // Con rostro se ve la cara del agente; sin él, el orbe de siempre.
-  if (c && "foto" in c) {
-    const foto = typeof c.foto === "string" && /^https?:///.test(c.foto) ? c.foto : "";
-    orbe.classList.toggle("con-foto", Boolean(foto));
-    orbe.style.setProperty("--foto", foto ? `url("${foto.replace(/"/g, "%22")}")` : "none");
-  }
+  if (c && "foto" in c) aplicarFoto(c.foto);
   if (c?.tamano) {
     document.documentElement.style.setProperty("--tam", `${c.tamano}px`);
   }

@@ -1,7 +1,7 @@
 {
   "name": "bi-agents-escritorio",
   "productName": "Bi-Agents",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Tus agentes de Bi-Agents en el escritorio",
   "main": "main.js",
   "scripts": {
