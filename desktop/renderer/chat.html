@@ -374,7 +374,7 @@
         z-index: 3;
         left: 16px;
         right: 70px;
-        bottom: 154px;
+        bottom: 84px;
         max-height: 46%;
         display: flex;
         flex-direction: column;
@@ -481,11 +481,11 @@
         z-index: 4;
         left: 16px;
         right: 16px;
-        bottom: 86px;
+        bottom: 18px;
         display: flex;
         align-items: center;
         gap: 8px;
-        padding: 7px 7px 7px 18px;
+        padding: 7px 7px 7px 7px;
         border-radius: 999px;
         border: 1px solid rgba(255, 255, 255, 0.42);
         background: rgba(255, 255, 255, 0.2);
@@ -507,6 +507,37 @@
 
       #entrada::placeholder {
         color: rgba(255, 255, 255, 0.78);
+      }
+
+      /* Altavoz: lee las respuestas en voz alta. Encendido = blanco. */
+      #c-voz {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        border: none;
+        border-radius: 50%;
+        background: transparent;
+        color: rgba(255, 255, 255, 0.7);
+        cursor: pointer;
+        transition: background 0.2s, color 0.2s;
+      }
+
+      #c-voz:hover {
+        background: rgba(255, 255, 255, 0.16);
+        color: #fff;
+      }
+
+      #c-voz.activo {
+        background: #fff;
+        color: var(--a-oscuro);
+      }
+
+      #c-voz svg {
+        width: 18px;
+        height: 18px;
       }
 
       #enviar {
@@ -533,42 +564,6 @@
       #enviar svg {
         width: 17px;
         height: 17px;
-      }
-
-      #controles {
-        position: absolute;
-        z-index: 4;
-        left: 0;
-        right: 0;
-        bottom: 18px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 22px;
-      }
-
-      #controles .redondo {
-        width: 52px;
-        height: 52px;
-        background: rgba(255, 255, 255, 0.22);
-      }
-
-      #controles .redondo.activo {
-        background: #fff;
-        color: var(--a-oscuro);
-      }
-
-      #controles .colgar {
-        width: 62px;
-        height: 62px;
-        border: none;
-        background: linear-gradient(160deg, #fb7185, #e11d48);
-        box-shadow: 0 10px 26px rgba(225, 29, 72, 0.45);
-      }
-
-      #controles .colgar svg {
-        width: 24px;
-        height: 24px;
       }
 
       /* ---------- ajustes ---------- */
@@ -740,7 +735,6 @@
       }
 
       #panel.vacio #form,
-      #panel.vacio #controles,
       #panel.vacio #riel,
       #panel.vacio #mensajes {
         display: none;
@@ -813,23 +807,14 @@
       </div>
 
       <form id="form" autocomplete="off">
+        <button type="button" id="c-voz" title="Leer las respuestas en voz alta" aria-label="Leer las respuestas en voz alta" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z" /><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14" /></svg>
+        </button>
         <input id="entrada" placeholder="Escríbele a tu agente…" />
         <button type="submit" id="enviar" aria-label="Enviar">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
         </button>
       </form>
-
-      <div id="controles">
-        <button class="redondo" id="c-voz" title="Leer las respuestas en voz alta" aria-label="Leer las respuestas en voz alta" aria-pressed="false">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z" /><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14" /></svg>
-        </button>
-        <button class="redondo colgar" id="c-colgar" title="Cerrar (vuelve al orbe)" aria-label="Cerrar">
-          <svg viewBox="0 0 24 24" fill="#fff"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.96.96 0 0 1-.29-.7c0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.3 11.3 0 0 0-2.67-1.85 1 1 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg>
-        </button>
-        <button class="redondo" id="c-charla" title="Ver toda la conversación" aria-label="Ver toda la conversación" aria-pressed="false">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8M12 17v4" /></svg>
-        </button>
-      </div>
 
       <section id="ajustes" aria-label="Ajustes">
         <h2>Ajustes</h2>

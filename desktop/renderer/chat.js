@@ -331,8 +331,6 @@ form.onsubmit = async (e) => {
 
 function alternarCharla(forzar) {
   const on = panel.classList.toggle("charla", forzar);
-  $("c-charla").classList.toggle("activo", on);
-  $("c-charla").setAttribute("aria-pressed", String(on));
   $("r-charla").classList.toggle("activo", on);
   cajaMensajes.scrollTop = cajaMensajes.scrollHeight;
 }
@@ -351,7 +349,6 @@ $("r-carpeta").onclick = async () => {
   setTimeout(() => (b.dataset.t = "Carpeta de trabajo"), 1600);
 };
 $("r-charla").onclick = () => alternarCharla();
-$("c-charla").onclick = () => alternarCharla();
 $("r-nueva").onclick = () => {
   if (ocupado) return;
   const a = agenteActivo();
@@ -386,7 +383,6 @@ const cerrar = () => {
   alternarCharla(false);
   window.puente.cerrarChat();
 };
-$("c-colgar").onclick = cerrar;
 $("btn-cerrar-sup").onclick = cerrar;
 $("btn-vincular").onclick = () => abrirAjustes(true);
 

@@ -26,8 +26,8 @@ clave resulta ser de otro agente, lo avisa y no chatea.
 - Barra lateral: Ajustes, **carpeta de trabajo** (crea y abre
   `Documentos/Bi-Agents/<agente>`), nueva conversación, historial, copiar la
   última respuesta, abrir el panel web, vinculación y salir.
-- Abajo: leer las respuestas en voz alta, cerrar (vuelve al orbe) y ver toda
-  la conversación.
+- Campo de escribir: a la izquierda, el altavoz para leer las respuestas en
+  voz alta; a la derecha, enviar. La X de arriba cierra y vuelve al orbe.
 
 Si el agente no tiene rostro, se muestra el orbe animado en su lugar.
 
