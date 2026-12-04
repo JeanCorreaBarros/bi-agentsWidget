@@ -1,0 +1,47 @@
+{
+  "name": "bi-agents-escritorio",
+  "productName": "Bi-Agents",
+  "version": "2.0.0",
+  "description": "Tus agentes de Bi-Agents en el escritorio",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder",
+    "build:win": "electron-builder --win",
+    "build:mac": "electron-builder --mac"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.ohwow.agente-orbe",
+    "productName": "Bi-Agents",
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*",
+      "assets/**/*"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.png",
+      "artifactName": "BiAgents-Setup-win.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Bi-Agents"
+    },
+    "mac": {
+      "target": "dmg",
+      "icon": "assets/icon.png",
+      "category": "public.app-category.productivity",
+      "artifactName": "BiAgents-mac.${ext}"
+    },
+    "directories": {
+      "output": "dist"
+    }
+  }
+}

@@ -50,6 +50,12 @@ type Meta = {
   allowVoice: boolean;
   /** Animaciones de "vida" activadas desde el panel. */
   idleAnimations?: string[];
+  /** Rostro del elenco elegido en el panel (valeria, gael…). */
+  persona?: string | null;
+  /** Cargo bajo el nombre, ej. "Auxiliar contable". */
+  rol?: string | null;
+  /** Foto de cuerpo entero (URL absoluta). Con ella el widget usa el modo rostro. */
+  photoUrl?: string | null;
 };
 
 export type AgentChatProps = {
@@ -469,6 +475,19 @@ export function AgentChat({
   const allowImages = meta?.allowImages ?? false;
   const allowVoice = meta?.allowVoice ?? false;
   const speechSupported = getSpeechRecognition() !== null;
+
+  /* ---------- Modo rostro ----------
+     Si el agente tiene rostro (se elige en el panel), el widget se viste
+     como la app de escritorio: vidrio con degradado del color del agente,
+     la persona de cuerpo entero detrás y los mensajes flotando encima. Sin
+     rostro se queda el diseño claro de siempre, con el orbe. */
+  const foto = meta?.photoUrl ? urlSegura(meta.photoUrl) : null;
+  const [fotoRota, setFotoRota] = useState(false);
+  const conRostro = Boolean(foto) && !fotoRota;
+  const rolTexto = meta?.rol ? `${meta.rol} · Agente IA` : "Agente IA";
+  const effPlaceholder =
+    conRostro && placeholder === "Escribe tu mensaje…" ? `Escríbele a ${effTitle}…` : placeholder;
+  const V = conRostro ? estilosVidrio(effAccent) : null;
 
   const grad = `linear-gradient(135deg, ${effAccent}, ${lighten(effAccent, 0.45)})`;
   const ring = lighten(effAccent, 0.82);
@@ -891,6 +910,15 @@ export function AgentChat({
           }
         }
 
+        /* Modo rostro: el placeholder blanco no se puede poner en línea. */
+        .agc-vidrio-input::placeholder { color: rgba(255, 255, 255, .78); }
+        .agc-vidrio > * { position: relative; z-index: 1; }
+        .agc-vidrio > .agc-escena { position: absolute; z-index: 0; }
+        @keyframes agc-respira {
+          0%, 100% { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--agc-a), 0 10px 26px rgba(20,20,60,.4), 0 0 22px var(--agc-a-claro); }
+          50%      { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--agc-a), 0 10px 26px rgba(20,20,60,.4), 0 0 38px var(--agc-a-claro); }
+        }
+
         /* Respeta a quien pidió menos animación en su sistema. */
         @media (prefers-reduced-motion: reduce) {
           .agc-hist-item { transition: none; }
@@ -902,18 +930,42 @@ export function AgentChat({
       `}</style>
 
       {open && (
-        <div style={S.panel}>
+        <div style={V ? { ...S.panel, ...V.panel } : S.panel} className={V ? "agc-vidrio" : undefined}>
+          {/* Modo rostro: la persona de cuerpo entero, detrás de todo. */}
+          {V && foto && (
+            <div style={V.escena} className="agc-escena" aria-hidden="true">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={foto} alt="" style={V.foto} onError={() => setFotoRota(true)} />
+            </div>
+          )}
+
           {/* Cabecera */}
-          <div style={S.header}>
-            <div style={S.avatarSlot}>
-              <AgentOrb size={38} accent={effAccent} mood={mood} />
-            </div>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={S.title}>{effTitle}</div>
-              <div style={S.subtitle}>
-                <span style={S.dot} /> {subtitle}
+          <div style={V ? { ...S.header, ...V.header } : S.header}>
+            {V && foto ? (
+              <span style={V.avatarAro}>
+                <span style={{ ...V.avatar, backgroundImage: `url("${foto}")` }} />
+              </span>
+            ) : (
+              <div style={S.avatarSlot}>
+                <AgentOrb size={38} accent={effAccent} mood={mood} />
               </div>
+            )}
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={V ? { ...S.title, ...V.title } : S.title}>{effTitle}</div>
+              {V ? (
+                <div style={V.rol}>{rolTexto}</div>
+              ) : (
+                <div style={S.subtitle}>
+                  <span style={S.dot} /> {subtitle}
+                </div>
+              )}
             </div>
+            {V && (
+              <span style={{ ...V.estado, ...(busy ? V.estadoOcupado : null) }}>
+                <span style={V.estadoPunto} />
+                {busy ? "Pensando…" : "En línea"}
+              </span>
+            )}
             {/* Engranaje: la app anfitriona decide si se muestra
                 (showSettings) — el widget nunca lo decide solo. Al pulsarlo:
                 si la app dio `onOpenSettings`, manda ahí (su propia
@@ -926,21 +978,21 @@ export function AgentChat({
                 aria-label="Configurar Bi-voo Agents"
                 title="Configurar Bi-voo Agents"
                 onClick={() => (onOpenSettings ? onOpenSettings() : setPanelPropio(true))}
-                style={S.close}
+                style={V ? { ...S.close, ...V.boton } : S.close}
               >
-                <GearGlyph color="#6b7085" />
+                <GearGlyph color={V ? "#fff" : "#6b7085"} />
               </button>
             )}
             <button
               aria-label="Conversaciones anteriores"
               title="Conversaciones anteriores"
               onClick={() => (verHistorial ? setVerHistorial(false) : abrirHistorial())}
-              style={S.close}
+              style={V ? { ...S.close, ...V.boton } : S.close}
             >
-              <HistoryGlyph color={verHistorial ? effAccent : "#6b7085"} />
+              <HistoryGlyph color={V ? "#fff" : verHistorial ? effAccent : "#6b7085"} />
             </button>
-            <button aria-label="Cerrar" onClick={() => setOpen(false)} style={S.close}>
-              <CloseGlyph color="#6b7085" />
+            <button aria-label="Cerrar" onClick={() => setOpen(false)} style={V ? { ...S.close, ...V.boton } : S.close}>
+              <CloseGlyph color={V ? "#fff" : "#6b7085"} />
             </button>
           </div>
 
@@ -1044,8 +1096,15 @@ export function AgentChat({
           )}
 
           {/* Mensajes (ocultos mientras se mira el historial) */}
-          <div style={{ ...S.messages, ...(verHistorial ? S.oculto : null) }}>
-            {messages.length === 0 && (
+          <div style={{ ...S.messages, ...(V ? V.mensajes : null), ...(verHistorial ? S.oculto : null) }}>
+            {/* Con rostro, los mensajes se apilan abajo y la persona se ve
+                arriba. Un relleno flexible en vez de justify-content: así el
+                scroll hacia arriba sigue funcionando. */}
+            {V && <div style={{ flex: "1 0 auto" }} />}
+            {messages.length === 0 && V && (
+              <div style={{ ...S.bubble, ...V.agente }}>¡Hola! Soy {effTitle}. ¿En qué te ayudo hoy?</div>
+            )}
+            {messages.length === 0 && !V && (
               <div style={S.empty}>
                 <AgentOrb size={54} accent={effAccent} mood={mood} />
                 ¿En qué te puedo ayudar?
@@ -1057,8 +1116,8 @@ export function AgentChat({
                 style={{
                   ...S.bubble,
                   ...(m.role === "user"
-                    ? { ...S.user, background: grad }
-                    : S.assistant),
+                    ? { ...S.user, background: grad, ...(V ? V.usuario : null) }
+                    : { ...S.assistant, ...(V ? V.agente : null) }),
                   ...(m.suggestion ? S.suggestionBubble : null),
                 }}
               >
@@ -1103,7 +1162,7 @@ export function AgentChat({
           )}
 
           {/* Input */}
-          <form onSubmit={send} style={S.form}>
+          <form onSubmit={send} style={V ? { ...S.form, ...V.form } : S.form}>
             {(allowImages || (allowVoice && speechSupported)) && (
               <div style={S.menuWrap} ref={menuRef}>
                 {allowImages && (
@@ -1155,15 +1214,17 @@ export function AgentChat({
             )}
 
             <input
+              className={V ? "agc-vidrio-input" : undefined}
               style={{
                 ...S.input,
                 // Siempre presente: si se quitara al vaciar el campo, React
                 // avisaría de que se retira una propiedad en pleno rerender.
                 borderColor: input ? ring : "#e9eaf2",
+                ...(V ? V.input : null),
               }}
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={listening ? "Escuchando…" : placeholder}
+              placeholder={listening ? "Escuchando…" : effPlaceholder}
               disabled={busy}
             />
             {(() => {
@@ -1179,9 +1240,10 @@ export function AgentChat({
                     // se lee como "aún no" y no como un botón roto.
                     background: inactivo ? "#e9eaf2" : grad,
                     cursor: inactivo ? "default" : "pointer",
+                    ...(V ? { ...V.enviar, opacity: inactivo ? 0.5 : 1 } : null),
                   }}
                 >
-                  <SendGlyph color={inactivo ? "#a9adbe" : "#fff"} />
+                  <SendGlyph color={V || !inactivo ? "#fff" : "#a9adbe"} />
                 </button>
               );
             })()}
@@ -1239,6 +1301,12 @@ export function AgentChat({
         >
           {open ? (
             <CloseGlyph color="#fff" />
+          ) : V && foto ? (
+            // Con rostro: su cara en un círculo con aro de luz y el punto verde.
+            <span style={V.fabFoto}>
+              <span style={{ ...V.fabCara, backgroundImage: `url("${foto}")` }} />
+              <span style={V.fabPunto} />
+            </span>
           ) : (
             // Algo menor que el botón para que el halo no quede recortado.
             <AgentOrb size={52} accent={effAccent} mood={mood} />
@@ -2296,6 +2364,199 @@ function TypingDots() {
 
 const FONT =
   "system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+
+/**
+ * Estilos del modo rostro, derivados del color del agente. Se aclaran los
+ * colores muy oscuros o grises (el gris por defecto del panel): sobre ellos
+ * el vidrio blanco no se lee y la persona quedaría en penumbra.
+ */
+function estilosVidrio(accent: string): Record<string, React.CSSProperties> {
+  const [r, g, b] = hexToRgb(accent);
+  const base = Math.max(r, g, b) - Math.min(r, g, b) < 40 ? "#6d5efc" : accent;
+  const claro = lighten(base, 0.62);
+  const medio = lighten(base, 0.12);
+  const oscuro = darken(base, 0.55);
+  const vidrio = "rgba(255, 255, 255, 0.18)";
+  const borde = "rgba(255, 255, 255, 0.34)";
+  return {
+    panel: {
+      width: 390,
+      height: 640,
+      maxHeight: "calc(100vh - 110px)",
+      color: "#fff",
+      borderRadius: 26,
+      border: "1px solid rgba(255, 255, 255, 0.28)",
+      background:
+        `radial-gradient(120% 60% at 50% 0%, ${claro}, transparent 70%), ` +
+        `linear-gradient(170deg, ${claro} 0%, ${medio} 46%, ${oscuro} 100%)`,
+      boxShadow: "0 30px 70px rgba(10, 10, 40, 0.4)",
+      ["--agc-a" as string]: medio,
+      ["--agc-a-claro" as string]: claro,
+    },
+    escena: {
+      position: "absolute",
+      inset: "88px 0 0 0",
+      display: "flex",
+      alignItems: "flex-end",
+      justifyContent: "center",
+      pointerEvents: "none",
+      zIndex: 0,
+    },
+    foto: {
+      height: "100%",
+      maxWidth: "100%",
+      objectFit: "contain",
+      objectPosition: "bottom",
+      WebkitMaskImage: "linear-gradient(180deg, #000 68%, transparent 97%)",
+      maskImage: "linear-gradient(180deg, #000 68%, transparent 97%)",
+      filter: "drop-shadow(0 20px 40px rgba(10, 10, 50, 0.35))",
+    },
+    header: {
+      position: "relative",
+      zIndex: 1,
+      background: "transparent",
+      borderBottom: "none",
+      padding: "16px 14px 10px 16px",
+    },
+    avatarAro: {
+      flexShrink: 0,
+      width: 46,
+      height: 46,
+      borderRadius: "50%",
+      padding: 2,
+      background: "linear-gradient(135deg, #22d3ee, #a78bfa)",
+      boxShadow: "0 6px 16px rgba(0, 0, 0, 0.22)",
+      boxSizing: "border-box",
+    },
+    avatar: {
+      display: "block",
+      width: "100%",
+      height: "100%",
+      borderRadius: "50%",
+      border: "2px solid rgba(255, 255, 255, 0.92)",
+      backgroundSize: "260%",
+      backgroundPosition: "center 12%",
+      backgroundRepeat: "no-repeat",
+      boxSizing: "border-box",
+    },
+    title: { color: "#fff", fontSize: 16.5, fontWeight: 750 },
+    rol: {
+      fontSize: 12,
+      color: "rgba(255, 255, 255, 0.78)",
+      marginTop: 1,
+      whiteSpace: "nowrap",
+      overflow: "hidden",
+      textOverflow: "ellipsis",
+    },
+    estado: {
+      flexShrink: 0,
+      display: "inline-flex",
+      alignItems: "center",
+      gap: 6,
+      padding: "5px 10px",
+      borderRadius: 999,
+      background: "#16a34a",
+      color: "#fff",
+      fontSize: 11.5,
+      fontWeight: 650,
+      boxShadow: "0 6px 14px rgba(22, 163, 74, 0.35)",
+      whiteSpace: "nowrap",
+    },
+    estadoOcupado: {
+      background: "#7c3aed",
+      boxShadow: "0 6px 14px rgba(124, 58, 237, 0.35)",
+    },
+    estadoPunto: {
+      width: 7,
+      height: 7,
+      borderRadius: "50%",
+      background: "#bbf7d0",
+      boxShadow: "0 0 0 3px rgba(187, 247, 208, 0.35)",
+    },
+    boton: {
+      width: 32,
+      height: 32,
+      borderRadius: "50%",
+      background: vidrio,
+      border: `1px solid ${borde}`,
+      backdropFilter: "blur(12px)",
+      WebkitBackdropFilter: "blur(12px)",
+    },
+    mensajes: {
+      position: "relative",
+      zIndex: 1,
+      background: "transparent",
+      padding: "12px 14px",
+    },
+    agente: {
+      background: "rgba(255, 255, 255, 0.2)",
+      borderColor: "rgba(255, 255, 255, 0.32)",
+      color: "#fff",
+      alignSelf: "flex-start",
+      borderBottomLeftRadius: 6,
+      backdropFilter: "blur(14px)",
+      WebkitBackdropFilter: "blur(14px)",
+      boxShadow: "0 6px 18px rgba(10, 10, 50, 0.12)",
+    },
+    usuario: {
+      background: "rgba(20, 18, 70, 0.62)",
+      borderColor: "rgba(255, 255, 255, 0.16)",
+      boxShadow: "none",
+    },
+    form: {
+      position: "relative",
+      zIndex: 1,
+      background: "transparent",
+      borderTop: "none",
+      padding: "8px 14px 16px",
+    },
+    input: {
+      height: 48,
+      borderRadius: 999,
+      borderColor: "rgba(255, 255, 255, 0.45)",
+      background: "rgba(255, 255, 255, 0.2)",
+      color: "#fff",
+      padding: "0 18px",
+      backdropFilter: "blur(16px)",
+      WebkitBackdropFilter: "blur(16px)",
+    },
+    enviar: {
+      borderRadius: "50%",
+      background: "linear-gradient(135deg, #8b5cf6, #6366f1)",
+      boxShadow: "0 6px 14px rgba(76, 29, 149, 0.4)",
+    },
+    fabFoto: {
+      position: "relative",
+      width: 54,
+      height: 54,
+      borderRadius: "50%",
+      display: "block",
+      animation: "agc-respira 3.2s ease-in-out infinite",
+      ["--agc-a" as string]: medio,
+      ["--agc-a-claro" as string]: claro,
+    },
+    fabCara: {
+      position: "absolute",
+      inset: 0,
+      borderRadius: "50%",
+      backgroundColor: medio,
+      backgroundSize: "240%",
+      backgroundPosition: "center 14%",
+      backgroundRepeat: "no-repeat",
+    },
+    fabPunto: {
+      position: "absolute",
+      right: -1,
+      bottom: -1,
+      width: 14,
+      height: 14,
+      borderRadius: "50%",
+      background: "#22c55e",
+      border: "3px solid #fff",
+      boxSizing: "border-box",
+    },
+  };
+}
 
 const S: Record<string, React.CSSProperties> = {
   root: {

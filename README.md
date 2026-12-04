@@ -1,3 +1,18 @@
+# Bi-Agents · widget web y app de escritorio
+
+Este repositorio tiene las dos caras de un agente de Bi-Agents fuera del panel:
+
+| Carpeta | Qué es |
+|---|---|
+| raíz (`src/`, `dist/`) | El **widget web** (React o `<script>`), documentado abajo |
+| [`desktop/`](desktop/README.md) | La **app de escritorio** (Electron). Sus instaladores se publican en las [Releases](../../releases) |
+
+Si el agente tiene un rostro elegido en el panel, el widget y la app lo
+muestran de cuerpo entero sobre un panel de vidrio con su color; si no, se ve
+el orbe animado de siempre.
+
+---
+
 # Bi-voo Agent Widget
 
 Widget de chat con IA. Habla con un [gateway Bi-voo Agents](https://agente.momcolombia.com)

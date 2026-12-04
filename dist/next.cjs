@@ -271,6 +271,12 @@ function AgentChat({
   const allowImages = (_d = meta == null ? void 0 : meta.allowImages) != null ? _d : false;
   const allowVoice = (_e = meta == null ? void 0 : meta.allowVoice) != null ? _e : false;
   const speechSupported = getSpeechRecognition() !== null;
+  const foto = (meta == null ? void 0 : meta.photoUrl) ? urlSegura(meta.photoUrl) : null;
+  const [fotoRota, setFotoRota] = (0, import_react.useState)(false);
+  const conRostro = Boolean(foto) && !fotoRota;
+  const rolTexto = (meta == null ? void 0 : meta.rol) ? `${meta.rol} \xB7 Agente IA` : "Agente IA";
+  const effPlaceholder = conRostro && placeholder === "Escribe tu mensaje\u2026" ? `Escr\xEDbele a ${effTitle}\u2026` : placeholder;
+  const V = conRostro ? estilosVidrio(effAccent) : null;
   const grad = `linear-gradient(135deg, ${effAccent}, ${lighten(effAccent, 0.45)})`;
   const ring = lighten(effAccent, 0.82);
   const accentTint = lighten(effAccent, 0.86);
@@ -610,6 +616,15 @@ function AgentChat({
           }
         }
 
+        /* Modo rostro: el placeholder blanco no se puede poner en l\xEDnea. */
+        .agc-vidrio-input::placeholder { color: rgba(255, 255, 255, .78); }
+        .agc-vidrio > * { position: relative; z-index: 1; }
+        .agc-vidrio > .agc-escena { position: absolute; z-index: 0; }
+        @keyframes agc-respira {
+          0%, 100% { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--agc-a), 0 10px 26px rgba(20,20,60,.4), 0 0 22px var(--agc-a-claro); }
+          50%      { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--agc-a), 0 10px 26px rgba(20,20,60,.4), 0 0 38px var(--agc-a-claro); }
+        }
+
         /* Respeta a quien pidi\xF3 menos animaci\xF3n en su sistema. */
         @media (prefers-reduced-motion: reduce) {
           .agc-hist-item { transition: none; }
@@ -619,16 +634,21 @@ function AgentChat({
           .agc-fab:not(.abierto):hover { transform: none; opacity: 1; }
         }
       ` }),
-    open && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: S.panel, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: S.header, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: S.avatarSlot, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentOrb, { size: 38, accent: effAccent, mood }) }),
+    open && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: V ? { ...S.panel, ...V.panel } : S.panel, className: V ? "agc-vidrio" : void 0, children: [
+      V && foto && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: V.escena, className: "agc-escena", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", { src: foto, alt: "", style: V.foto, onError: () => setFotoRota(true) }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: V ? { ...S.header, ...V.header } : S.header, children: [
+        V && foto ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: V.avatarAro, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { ...V.avatar, backgroundImage: `url("${foto}")` } }) }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: S.avatarSlot, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentOrb, { size: 38, accent: effAccent, mood }) }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { flex: 1, minWidth: 0 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: S.title, children: effTitle }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: S.subtitle, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: V ? { ...S.title, ...V.title } : S.title, children: effTitle }),
+          V ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: V.rol, children: rolTexto }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: S.subtitle, children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: S.dot }),
             " ",
             subtitle
           ] })
+        ] }),
+        V && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { style: { ...V.estado, ...busy ? V.estadoOcupado : null }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: V.estadoPunto }),
+          busy ? "Pensando\u2026" : "En l\xEDnea"
         ] }),
         showSettings && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
           "button",
@@ -636,8 +656,8 @@ function AgentChat({
             "aria-label": "Configurar Bi-voo Agents",
             title: "Configurar Bi-voo Agents",
             onClick: () => onOpenSettings ? onOpenSettings() : setPanelPropio(true),
-            style: S.close,
-            children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GearGlyph, { color: "#6b7085" })
+            style: V ? { ...S.close, ...V.boton } : S.close,
+            children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GearGlyph, { color: V ? "#fff" : "#6b7085" })
           }
         ),
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
@@ -646,11 +666,11 @@ function AgentChat({
             "aria-label": "Conversaciones anteriores",
             title: "Conversaciones anteriores",
             onClick: () => verHistorial ? setVerHistorial(false) : abrirHistorial(),
-            style: S.close,
-            children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HistoryGlyph, { color: verHistorial ? effAccent : "#6b7085" })
+            style: V ? { ...S.close, ...V.boton } : S.close,
+            children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HistoryGlyph, { color: V ? "#fff" : verHistorial ? effAccent : "#6b7085" })
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { "aria-label": "Cerrar", onClick: () => setOpen(false), style: S.close, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CloseGlyph, { color: "#6b7085" }) })
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { "aria-label": "Cerrar", onClick: () => setOpen(false), style: V ? { ...S.close, ...V.boton } : S.close, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CloseGlyph, { color: V ? "#fff" : "#6b7085" }) })
       ] }),
       verHistorial && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: S.histPanel, children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
@@ -742,8 +762,14 @@ function AgentChat({
           })
         ] }, grupo.etiqueta))
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { ...S.messages, ...verHistorial ? S.oculto : null }, children: [
-        messages.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: S.empty, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { ...S.messages, ...V ? V.mensajes : null, ...verHistorial ? S.oculto : null }, children: [
+        V && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { flex: "1 0 auto" } }),
+        messages.length === 0 && V && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { ...S.bubble, ...V.agente }, children: [
+          "\xA1Hola! Soy ",
+          effTitle,
+          ". \xBFEn qu\xE9 te ayudo hoy?"
+        ] }),
+        messages.length === 0 && !V && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: S.empty, children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentOrb, { size: 54, accent: effAccent, mood }),
           "\xBFEn qu\xE9 te puedo ayudar?"
         ] }),
@@ -752,7 +778,7 @@ function AgentChat({
           {
             style: {
               ...S.bubble,
-              ...m.role === "user" ? { ...S.user, background: grad } : S.assistant,
+              ...m.role === "user" ? { ...S.user, background: grad, ...V ? V.usuario : null } : { ...S.assistant, ...V ? V.agente : null },
               ...m.suggestion ? S.suggestionBubble : null
             },
             children: [
@@ -789,7 +815,7 @@ function AgentChat({
         ),
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: S.imgHint, children: "Imagen lista para enviar" })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", { onSubmit: send, style: S.form, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", { onSubmit: send, style: V ? { ...S.form, ...V.form } : S.form, children: [
         (allowImages || allowVoice && speechSupported) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: S.menuWrap, ref: menuRef, children: [
           allowImages && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
             "input",
@@ -831,15 +857,17 @@ function AgentChat({
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
           "input",
           {
+            className: V ? "agc-vidrio-input" : void 0,
             style: {
               ...S.input,
               // Siempre presente: si se quitara al vaciar el campo, React
               // avisaría de que se retira una propiedad en pleno rerender.
-              borderColor: input ? ring : "#e9eaf2"
+              borderColor: input ? ring : "#e9eaf2",
+              ...V ? V.input : null
             },
             value: input,
             onChange: (e) => setInput(e.target.value),
-            placeholder: listening ? "Escuchando\u2026" : placeholder,
+            placeholder: listening ? "Escuchando\u2026" : effPlaceholder,
             disabled: busy
           }
         ),
@@ -856,9 +884,10 @@ function AgentChat({
                 // Inactivo: gris sólido en vez de degradado desvaído, así
                 // se lee como "aún no" y no como un botón roto.
                 background: inactivo ? "#e9eaf2" : grad,
-                cursor: inactivo ? "default" : "pointer"
+                cursor: inactivo ? "default" : "pointer",
+                ...V ? { ...V.enviar, opacity: inactivo ? 0.5 : 1 } : null
               },
-              children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SendGlyph, { color: inactivo ? "#a9adbe" : "#fff" })
+              children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SendGlyph, { color: V || !inactivo ? "#fff" : "#a9adbe" })
             }
           );
         })()
@@ -904,7 +933,13 @@ function AgentChat({
             background: open ? grad : "transparent",
             boxShadow: open ? S.fab.boxShadow : "none"
           },
-          children: open ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CloseGlyph, { color: "#fff" }) : (
+          children: open ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CloseGlyph, { color: "#fff" }) : V && foto ? (
+            // Con rostro: su cara en un círculo con aro de luz y el punto verde.
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { style: V.fabFoto, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { ...V.fabCara, backgroundImage: `url("${foto}")` } }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: V.fabPunto })
+            ] })
+          ) : (
             // Algo menor que el botón para que el halo no quede recortado.
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentOrb, { size: 52, accent: effAccent, mood })
           )
@@ -1702,6 +1737,191 @@ function TypingDots() {
   ] });
 }
 var FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+function estilosVidrio(accent) {
+  const [r, g, b] = hexToRgb(accent);
+  const base = Math.max(r, g, b) - Math.min(r, g, b) < 40 ? "#6d5efc" : accent;
+  const claro = lighten(base, 0.62);
+  const medio = lighten(base, 0.12);
+  const oscuro = darken(base, 0.55);
+  const vidrio = "rgba(255, 255, 255, 0.18)";
+  const borde = "rgba(255, 255, 255, 0.34)";
+  return {
+    panel: {
+      width: 390,
+      height: 640,
+      maxHeight: "calc(100vh - 110px)",
+      color: "#fff",
+      borderRadius: 26,
+      border: "1px solid rgba(255, 255, 255, 0.28)",
+      background: `radial-gradient(120% 60% at 50% 0%, ${claro}, transparent 70%), linear-gradient(170deg, ${claro} 0%, ${medio} 46%, ${oscuro} 100%)`,
+      boxShadow: "0 30px 70px rgba(10, 10, 40, 0.4)",
+      ["--agc-a"]: medio,
+      ["--agc-a-claro"]: claro
+    },
+    escena: {
+      position: "absolute",
+      inset: "88px 0 0 0",
+      display: "flex",
+      alignItems: "flex-end",
+      justifyContent: "center",
+      pointerEvents: "none",
+      zIndex: 0
+    },
+    foto: {
+      height: "100%",
+      maxWidth: "100%",
+      objectFit: "contain",
+      objectPosition: "bottom",
+      WebkitMaskImage: "linear-gradient(180deg, #000 68%, transparent 97%)",
+      maskImage: "linear-gradient(180deg, #000 68%, transparent 97%)",
+      filter: "drop-shadow(0 20px 40px rgba(10, 10, 50, 0.35))"
+    },
+    header: {
+      position: "relative",
+      zIndex: 1,
+      background: "transparent",
+      borderBottom: "none",
+      padding: "16px 14px 10px 16px"
+    },
+    avatarAro: {
+      flexShrink: 0,
+      width: 46,
+      height: 46,
+      borderRadius: "50%",
+      padding: 2,
+      background: "linear-gradient(135deg, #22d3ee, #a78bfa)",
+      boxShadow: "0 6px 16px rgba(0, 0, 0, 0.22)",
+      boxSizing: "border-box"
+    },
+    avatar: {
+      display: "block",
+      width: "100%",
+      height: "100%",
+      borderRadius: "50%",
+      border: "2px solid rgba(255, 255, 255, 0.92)",
+      backgroundSize: "260%",
+      backgroundPosition: "center 12%",
+      backgroundRepeat: "no-repeat",
+      boxSizing: "border-box"
+    },
+    title: { color: "#fff", fontSize: 16.5, fontWeight: 750 },
+    rol: {
+      fontSize: 12,
+      color: "rgba(255, 255, 255, 0.78)",
+      marginTop: 1,
+      whiteSpace: "nowrap",
+      overflow: "hidden",
+      textOverflow: "ellipsis"
+    },
+    estado: {
+      flexShrink: 0,
+      display: "inline-flex",
+      alignItems: "center",
+      gap: 6,
+      padding: "5px 10px",
+      borderRadius: 999,
+      background: "#16a34a",
+      color: "#fff",
+      fontSize: 11.5,
+      fontWeight: 650,
+      boxShadow: "0 6px 14px rgba(22, 163, 74, 0.35)",
+      whiteSpace: "nowrap"
+    },
+    estadoOcupado: {
+      background: "#7c3aed",
+      boxShadow: "0 6px 14px rgba(124, 58, 237, 0.35)"
+    },
+    estadoPunto: {
+      width: 7,
+      height: 7,
+      borderRadius: "50%",
+      background: "#bbf7d0",
+      boxShadow: "0 0 0 3px rgba(187, 247, 208, 0.35)"
+    },
+    boton: {
+      width: 32,
+      height: 32,
+      borderRadius: "50%",
+      background: vidrio,
+      border: `1px solid ${borde}`,
+      backdropFilter: "blur(12px)",
+      WebkitBackdropFilter: "blur(12px)"
+    },
+    mensajes: {
+      position: "relative",
+      zIndex: 1,
+      background: "transparent",
+      padding: "12px 14px"
+    },
+    agente: {
+      background: "rgba(255, 255, 255, 0.2)",
+      borderColor: "rgba(255, 255, 255, 0.32)",
+      color: "#fff",
+      alignSelf: "flex-start",
+      borderBottomLeftRadius: 6,
+      backdropFilter: "blur(14px)",
+      WebkitBackdropFilter: "blur(14px)",
+      boxShadow: "0 6px 18px rgba(10, 10, 50, 0.12)"
+    },
+    usuario: {
+      background: "rgba(20, 18, 70, 0.62)",
+      borderColor: "rgba(255, 255, 255, 0.16)",
+      boxShadow: "none"
+    },
+    form: {
+      position: "relative",
+      zIndex: 1,
+      background: "transparent",
+      borderTop: "none",
+      padding: "8px 14px 16px"
+    },
+    input: {
+      height: 48,
+      borderRadius: 999,
+      borderColor: "rgba(255, 255, 255, 0.45)",
+      background: "rgba(255, 255, 255, 0.2)",
+      color: "#fff",
+      padding: "0 18px",
+      backdropFilter: "blur(16px)",
+      WebkitBackdropFilter: "blur(16px)"
+    },
+    enviar: {
+      borderRadius: "50%",
+      background: "linear-gradient(135deg, #8b5cf6, #6366f1)",
+      boxShadow: "0 6px 14px rgba(76, 29, 149, 0.4)"
+    },
+    fabFoto: {
+      position: "relative",
+      width: 54,
+      height: 54,
+      borderRadius: "50%",
+      display: "block",
+      animation: "agc-respira 3.2s ease-in-out infinite",
+      ["--agc-a"]: medio,
+      ["--agc-a-claro"]: claro
+    },
+    fabCara: {
+      position: "absolute",
+      inset: 0,
+      borderRadius: "50%",
+      backgroundColor: medio,
+      backgroundSize: "240%",
+      backgroundPosition: "center 14%",
+      backgroundRepeat: "no-repeat"
+    },
+    fabPunto: {
+      position: "absolute",
+      right: -1,
+      bottom: -1,
+      width: 14,
+      height: 14,
+      borderRadius: "50%",
+      background: "#22c55e",
+      border: "3px solid #fff",
+      boxSizing: "border-box"
+    }
+  };
+}
 var S = {
   root: {
     position: "fixed",
