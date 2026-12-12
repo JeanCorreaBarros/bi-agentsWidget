@@ -33,6 +33,7 @@ import {
   conexionParaMostrar,
   reenviarChatGet,
   reenviarChatPost,
+  reenviarChatDelete,
   probarConexion,
   verificarLoginGateway,
   sincronizarOpenapi,
@@ -54,6 +55,25 @@ export type CrearRutasOpciones = {
    * adivinar por ti — cada app tiene su propio sistema de sesiones.
    */
   requireAdmin?: (req: Request) => boolean | Promise<boolean>;
+  /**
+   * Quién está hablando, sacado de TU sesión (nunca del navegador). Con esto
+   * funciona el historial de conversaciones: el gateway guarda y lista las
+   * conversaciones de cada usuario por separado.
+   *
+   *   identificar: async (req) => ({ userKey: miSesion(req)?.userId })
+   *
+   * `scopes` y `info` son opcionales: permisos y datos para el prompt.
+   */
+  identificar?: (req: Request) => Identidad | null | undefined | Promise<Identidad | null | undefined>;
+};
+
+export type Identidad = {
+  /** Id estable del usuario en tu app. */
+  userKey?: string;
+  /** Permisos planos, p. ej. ["orders:view"]. */
+  scopes?: string[];
+  /** Nombre, rol… para que el agente sepa con quién habla. */
+  info?: Record<string, unknown>;
 };
 
 type Contexto = { params: Promise<{ ruta?: string[] }> };
@@ -61,6 +81,18 @@ type Contexto = { params: Promise<{ ruta?: string[] }> };
 export function createAgentRoutes(opciones: CrearRutasOpciones = {}) {
   const nombreAgente = opciones.agente ?? "default";
   const almacen = opciones.almacen ?? almacenDeArchivo();
+
+  /** Cabeceras de identidad para el gateway, calculadas en el servidor. */
+  async function cabecerasDe(req: Request): Promise<Record<string, string>> {
+    if (!opciones.identificar) return {};
+    const id = await opciones.identificar(req);
+    if (!id) return {};
+    const h: Record<string, string> = {};
+    if (id.userKey) h["x-user-key"] = String(id.userKey).slice(0, 200);
+    if (id.scopes?.length) h["x-user-scopes"] = id.scopes.join(",");
+    if (id.info) h["x-user-info"] = encodeURIComponent(JSON.stringify(id.info));
+    return h;
+  }
 
   async function exigirAdmin(req: Request): Promise<Response | null> {
     if (!opciones.requireAdmin) {
@@ -81,7 +113,7 @@ export function createAgentRoutes(opciones: CrearRutasOpciones = {}) {
       // Metadatos o, con ?sse=1, el canal de sugerencias — público.
       const conexion = await resolverConexion(almacen, nombreAgente);
       if (!conexion) return new Response("Agente no configurado", { status: 500 });
-      return reenviarChatGet(req, conexion);
+      return reenviarChatGet(req, conexion, await cabecerasDe(req));
     }
 
     if (ruta[0] === "config") {
@@ -100,7 +132,7 @@ export function createAgentRoutes(opciones: CrearRutasOpciones = {}) {
     if (ruta.length === 0) {
       const conexion = await resolverConexion(almacen, nombreAgente);
       if (!conexion) return new Response("Agente no configurado", { status: 500 });
-      return reenviarChatPost(req, conexion);
+      return reenviarChatPost(req, conexion, await cabecerasDe(req));
     }
 
     const bloqueo = await exigirAdmin(req);
@@ -198,10 +230,19 @@ export function createAgentRoutes(opciones: CrearRutasOpciones = {}) {
     return Response.json({ ok: true, conexion: conexionParaMostrar(conexion) });
   }
 
-  return { GET, POST, PUT };
+  /** Borrar una conversación del historial (?conversation=). */
+  async function DELETE(req: Request, ctx: Contexto): Promise<Response> {
+    const { ruta = [] } = await ctx.params;
+    if (ruta.length !== 0) return new Response("No encontrado", { status: 404 });
+    const conexion = await resolverConexion(almacen, nombreAgente);
+    if (!conexion) return new Response("Agente no configurado", { status: 500 });
+    return reenviarChatDelete(req, conexion, await cabecerasDe(req));
+  }
+
+  return { GET, POST, PUT, DELETE };
 }
 
 // Handlers listos para usar tal cual, con la configuración más simple
 // posible (un solo agente, sin panel de configuración hasta que definas
 // requireAdmin). Es lo que resuelve `import ... from "bivoo-agent-widget/server"`.
-export const { GET, POST, PUT } = createAgentRoutes();
+export const { GET, POST, PUT, DELETE } = createAgentRoutes();

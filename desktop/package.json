@@ -1,7 +1,7 @@
 {
   "name": "bi-agents-escritorio",
   "productName": "Bi-Agents",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "description": "Tus agentes de Bi-Agents en el escritorio",
   "main": "main.js",
   "scripts": {
@@ -20,6 +20,9 @@
     "files": [
       "main.js",
       "preload.js",
+      "preload-grabadora.js",
+      "herramientas.js",
+      "aprendizaje.js",
       "renderer/**/*",
       "assets/**/*"
     ],
@@ -42,6 +45,15 @@
     },
     "directories": {
       "output": "dist"
-    }
+    },
+    "asarUnpack": [
+      "**/*.node"
+    ]
+  },
+  "dependencies": {
+    "imapflow": "^2.12.2",
+    "mailparser": "^3.15.4",
+    "nodemailer": "^10.6.6",
+    "uiohook-napi": "^1.5.5"
   }
 }

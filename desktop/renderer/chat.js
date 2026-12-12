@@ -201,13 +201,17 @@ function pintarConversacion() {
     if (a) pintar(`Hola, soy ${a.nombre}. ¿En qué te ayudo hoy?`, "agente");
     return;
   }
-  for (const m of h) pintar(m.content, m.role === "user" ? "yo" : "agente");
+  for (const m of h) {
+    if (m.role === "tool" || !m.content) continue;
+    pintar(m.content, m.role === "user" ? "yo" : "agente");
+  }
 }
 
 function marcarEstado(modo) {
   window.puente.informarEstado({ modo });
   if (modo === "pensando") ponerEstado("Pensando…", "ocupado");
   else if (modo === "hablando") ponerEstado("Escribiendo…", "ocupado");
+  else if (modo === "trabajando") ponerEstado("Trabajando…", "ocupado");
   else ponerEstado("En línea");
 }
 
@@ -219,6 +223,155 @@ function hablar(texto) {
   const voz = speechSynthesis.getVoices().find((v) => v.lang?.toLowerCase().startsWith("es"));
   if (voz) u.voice = voz;
   speechSynthesis.speak(u);
+}
+
+/* ==========================================================================
+   El agente trabajando: pasos en vivo
+   ========================================================================== */
+
+/** Un paso visible en el chat: girando, hecho, fallido o esperando permiso. */
+function pintarPaso(texto) {
+  const div = document.createElement("div");
+  div.className = "msg agente paso curso";
+  const ic = document.createElement("span");
+  ic.className = "ic";
+  const cuerpo = document.createElement("div");
+  const t = document.createElement("span");
+  t.textContent = texto;
+  const det = document.createElement("small");
+  cuerpo.append(t, det);
+  div.append(ic, cuerpo);
+  cajaMensajes.appendChild(div);
+  marcarViejos();
+  cajaMensajes.scrollTop = cajaMensajes.scrollHeight;
+  return {
+    hecho(detalle) {
+      div.className = "msg agente paso ok";
+      ic.textContent = "✓";
+      det.textContent = detalle ?? "";
+    },
+    fallo(detalle) {
+      div.className = "msg agente paso mal";
+      ic.textContent = "!";
+      det.textContent = detalle ?? "";
+    },
+    /** Pide permiso con dos botones; resuelve true/false. */
+    permiso(pregunta) {
+      div.className = "msg agente paso espera";
+      ic.textContent = "?";
+      det.textContent = pregunta;
+      const fila = document.createElement("div");
+      fila.className = "si-no";
+      const si = document.createElement("button");
+      si.className = "boton mini";
+      si.type = "button";
+      si.textContent = "Sí, hazlo";
+      const no = document.createElement("button");
+      no.className = "boton gris mini";
+      no.type = "button";
+      no.textContent = "No";
+      fila.append(si, no);
+      cuerpo.appendChild(fila);
+      cajaMensajes.scrollTop = cajaMensajes.scrollHeight;
+      return new Promise((resolver) => {
+        si.onclick = () => {
+          fila.remove();
+          div.className = "msg agente paso curso";
+          ic.textContent = "";
+          resolver(true);
+        };
+        no.onclick = () => {
+          fila.remove();
+          resolver(false);
+        };
+      });
+    },
+  };
+}
+
+/** Resumen corto del resultado de una herramienta para la persona. */
+function resumenResultado(nombre, r) {
+  if (!r || typeof r !== "object") return "";
+  if (r.ruta) return r.ruta + (r.yaExistia ? " (ya existía)" : "");
+  if (r.a) return `→ ${r.a}`;
+  if (typeof r.total === "number" && Array.isArray(r.items)) return `${r.total} elementos`;
+  if (typeof r.descargados === "number") return `${r.descargados} adjuntos en ${r.carpeta}`;
+  if (Array.isArray(r.mostrados)) return `${r.mostrados.length} correos`;
+  if (r.enviado) return `Enviado a ${r.para}${r.adjuntos?.length ? ` con ${r.adjuntos.length} adjunto(s)` : ""}`;
+  if (r.abierto) return `${r.abierto} abierto`;
+  return "";
+}
+
+let catalogoHerramientas = null;
+
+/**
+ * Pide al agente el siguiente paso. Si quiere usar herramientas del equipo,
+ * se ejecutan aquí (mostrando cada una) y se vuelve a preguntar con los
+ * resultados, hasta que contesta con texto. Máximo 10 vueltas.
+ */
+async function trabajar(a, h, puntitos) {
+  /** Los puntitos de "escribiendo" siempre al final, debajo de los pasos. */
+  const alFinal = () => puntitos && cajaMensajes.appendChild(puntitos);
+  if (!catalogoHerramientas) catalogoHerramientas = await window.puente.herramientas();
+  for (let vuelta = 0; vuelta < 10; vuelta++) {
+    const r = await fetch(`${a.url}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${a.clave}` },
+      body: JSON.stringify({ messages: h, tools: catalogoHerramientas, stream: false, user: "escritorio" }),
+    });
+    if (!r.ok) {
+      const d = await r.json().catch(() => null);
+      throw new Error(
+        d?.error?.message ??
+          (r.status === 401 ? "La clave no es válida. Vuelve a vincular el agente en Ajustes." : `No se pudo conectar (error ${r.status}).`),
+      );
+    }
+    const d = await r.json();
+    const msg = d?.choices?.[0]?.message ?? {};
+    const llamadas = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
+
+    if (!llamadas.length) return msg.content || "";
+
+    // Lo que dice antes de actuar ("Voy a crear la carpeta…").
+    if (msg.content) pintar(msg.content, "agente");
+    alFinal();
+    h.push({ role: "assistant", content: msg.content || null, tool_calls: llamadas });
+    marcarEstado("trabajando");
+
+    for (const ll of llamadas) {
+      let args = {};
+      try {
+        args = JSON.parse(ll.function?.arguments || "{}");
+      } catch {}
+      const info = await window.puente.describirHerramienta(ll.function?.name, args);
+      const paso = pintarPaso(info.texto + "…");
+      alFinal();
+      let contenido;
+      if (info.confirmar) {
+        const detalle =
+          ll.function?.name === "enviar_correo"
+            ? `Para: ${args.para}\nAsunto: ${args.asunto}${args.adjuntos?.length ? `\nAdjuntos: ${args.adjuntos.join(", ")}` : ""}`
+            : `${args.origen} → ${args.destino}`;
+        const ok = await paso.permiso(`¿Lo hago? ${detalle}`);
+        if (!ok) {
+          paso.fallo("Cancelado por ti");
+          h.push({ role: "tool", tool_call_id: ll.id, content: JSON.stringify({ ok: false, error: "La persona no lo autorizó. No lo hagas; pregunta qué prefiere." }) });
+          continue;
+        }
+      }
+      const res = await window.puente.ejecutarHerramienta(ll.function?.name, args);
+      if (res.ok) {
+        paso.hecho(resumenResultado(ll.function?.name, res.resultado));
+        contenido = JSON.stringify(res.resultado).slice(0, 12000);
+      } else {
+        paso.fallo(res.error);
+        contenido = JSON.stringify({ ok: false, error: res.error });
+      }
+      h.push({ role: "tool", tool_call_id: ll.id, content: contenido });
+    }
+    marcarEstado("pensando");
+  }
+  return "Me detuve: eran demasiados pasos seguidos. Dime si sigo.";
 }
 
 form.onsubmit = async (e) => {
@@ -240,83 +393,21 @@ form.onsubmit = async (e) => {
   btnEnviar.disabled = true;
   marcarEstado("pensando");
 
-  // Burbuja con puntitos hasta que llegue la primera palabra.
   const burbuja = pintar("", "agente");
   burbuja.classList.add("escribiendo");
   burbuja.innerHTML = "<span></span><span></span><span></span>";
 
-  let acumulado = "";
-  const escribir = (t) => {
-    burbuja.classList.remove("escribiendo");
-    burbuja.textContent = t;
-  };
-
   try {
-    const r = await fetch(`${a.url}/v1/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${a.clave}`,
-      },
-      body: JSON.stringify({
-        messages: h,
-        stream: true,
-        // Identifica a este equipo ante el gateway, para que guarde el
-        // historial de ESTE usuario y no lo mezcle con el de otros.
-        user: "escritorio",
-      }),
-    });
-
-    if (!r.ok) {
-      const d = await r.json().catch(() => null);
-      escribir(
-        d?.error?.message ??
-          (r.status === 401
-            ? "La clave no es válida. Vuelve a vincular el agente en Ajustes."
-            : `No se pudo conectar (error ${r.status}).`),
-      );
-      return;
-    }
-
-    // Lectura del stream con el formato de eventos de OpenAI.
-    const lector = r.body.getReader();
-    const dec = new TextDecoder();
-    let resto = "";
-
-    for (;;) {
-      const { done, value } = await lector.read();
-      if (done) break;
-      resto += dec.decode(value, { stream: true });
-
-      // Los eventos van separados por línea en blanco.
-      const partes = resto.split("\n\n");
-      resto = partes.pop() ?? "";
-
-      for (const parte of partes) {
-        const linea = parte.split("\n").find((l) => l.startsWith("data: "));
-        if (!linea) continue;
-        const datos = linea.slice(6).trim();
-        if (datos === "[DONE]") continue;
-        try {
-          const delta = JSON.parse(datos)?.choices?.[0]?.delta?.content;
-          if (delta) {
-            acumulado += delta;
-            escribir(acumulado);
-            cajaMensajes.scrollTop = cajaMensajes.scrollHeight;
-            marcarEstado("hablando");
-          }
-        } catch {
-          /* trozo incompleto: llegará entero en la siguiente vuelta */
-        }
-      }
-    }
-
-    if (acumulado) {
-      h.push({ role: "assistant", content: acumulado });
-      hablar(acumulado);
-    } else escribir("El agente no devolvió nada.");
+    const respuesta = await trabajar(a, h, burbuja);
+    burbuja.remove();
+    if (respuesta) {
+      pintar(respuesta, "agente");
+      h.push({ role: "assistant", content: respuesta });
+      hablar(respuesta);
+    } else pintar("El agente no devolvió nada.", "agente");
   } catch (err) {
-    escribir(`No se pudo conectar con el gateway. ${String(err.message ?? err)}`);
+    burbuja.remove();
+    pintar(err?.message?.startsWith("No se pudo") || err?.message?.startsWith("La clave") ? err.message : `No se pudo conectar con el gateway. ${String(err?.message ?? err)}`, "agente");
   } finally {
     ocupado = false;
     btnEnviar.disabled = false;
@@ -358,7 +449,7 @@ $("r-nueva").onclick = () => {
   entrada.focus();
 };
 $("r-copiar").onclick = async () => {
-  const ultima = [...historial()].reverse().find((m) => m.role === "assistant");
+  const ultima = [...historial()].reverse().find((m) => m.role === "assistant" && m.content);
   if (!ultima) return;
   await navigator.clipboard.writeText(ultima.content);
   const b = $("r-copiar");
@@ -388,7 +479,9 @@ $("btn-vincular").onclick = () => abrirAjustes(true);
 
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
-  if (ajustes.classList.contains("visible")) cerrarAjustes();
+  if (hojaEnsenar.classList.contains("visible")) {
+    if (!repaso) cerrarEnsenar();
+  } else if (ajustes.classList.contains("visible")) cerrarAjustes();
   else if (panel.classList.contains("charla")) alternarCharla(false);
   else cerrar();
 });
@@ -403,6 +496,7 @@ function abrirAjustes(enfocarCodigo = false) {
   $("opacidad").value = Math.round((config.opacidad ?? 1) * 100);
   refrescarAspecto();
   pintarListaAgentes();
+  pintarCorreo();
   ajustes.classList.add("visible");
   if (enfocarCodigo) setTimeout(() => $("codigo").focus(), 50);
 }
@@ -530,6 +624,345 @@ $("guardar-manual").onclick = async () => {
     $("clave").value = "";
     cerrarAjustes();
   }
+};
+
+/* ==========================================================================
+   Modo aprendizaje: enseñarle un proceso
+   ========================================================================== */
+
+const hojaEnsenar = $("ensenar");
+const cuerpoEnsenar = $("ens-cuerpo");
+
+/** Lo que se está repasando ahora. */
+let repaso = null; // { titulo, resumen, pasos, i, fotogramas, video, conIA }
+
+/** Crea un elemento con texto (sin innerHTML para lo que viene de fuera). */
+function el(tag, props = {}, ...hijos) {
+  const e = document.createElement(tag);
+  Object.assign(e, props);
+  for (const h of hijos) if (h != null) e.append(h);
+  return e;
+}
+
+function boton(texto, clase, fn) {
+  const b = el("button", { type: "button", className: `boton ${clase ?? ""}`, textContent: texto });
+  b.onclick = fn;
+  return b;
+}
+
+function cerrarEnsenar() {
+  hojaEnsenar.classList.remove("visible");
+  repaso = null;
+}
+
+function mostrarHoja(...nodos) {
+  cuerpoEnsenar.textContent = "";
+  cuerpoEnsenar.append(...nodos);
+  hojaEnsenar.classList.add("visible");
+  hojaEnsenar.scrollTop = 0;
+}
+
+/** 1. Qué le vas a enseñar. */
+function abrirEnsenar() {
+  const a = agenteActivo();
+  if (!a) return abrirAjustes(true);
+  const campo = el("input", { type: "text", placeholder: "Ej.: archivar las facturas que llegan al correo", maxLength: 200 });
+  const err = el("p", { className: "error" });
+  const empezar = boton("Empezar a grabar", "", async () => {
+    const r = await window.puente.empezarAprendizaje(campo.value.trim());
+    if (!r?.ok) {
+      err.textContent = r?.error ?? "No se pudo empezar la grabación.";
+      return;
+    }
+    cerrarEnsenar();
+  });
+  campo.addEventListener("keydown", (e) => e.key === "Enter" && empezar.click());
+  mostrarHoja(
+    el("h2", { textContent: `Enséñale algo nuevo a ${a.nombre}` }),
+    el("p", { textContent: "Haz la tarea en tu computador como siempre. Grabaré la pantalla en vídeo, tus clics, lo que escribes y las ventanas que usas. Al terminar repasamos juntos cada paso y lo guardo como un proceso que repetiré igual." }),
+    el("label", { textContent: "¿Qué me vas a enseñar?" }, campo),
+    el(
+      "ol",
+      { className: "ens-lista" },
+      el("li", { textContent: "Arriba aparece una barra roja: mientras se vea, estoy grabando." }),
+      el("li", { textContent: "Usa «Nota» para explicarme un paso con tus palabras (por qué lo haces, qué regla sigues)." }),
+      el("li", { textContent: "«Pausa» si vas a hacer algo que no quieres que aprenda." }),
+      el("li", { textContent: "Pulsa «Terminar» cuando acabes." }),
+    ),
+    el("p", { className: "ens-aviso", textContent: "No escribas contraseñas mientras grabas. En ventanas de inicio de sesión tapo lo que escribes, pero el vídeo sí ve la pantalla." }),
+    err,
+    el("div", { className: "ens-acciones" }, empezar, boton("Ahora no", "gris", cerrarEnsenar)),
+  );
+  setTimeout(() => campo.focus(), 50);
+}
+
+/** Elige los fotogramas que viajan a la IA: los de los clics primero, como mucho 16. */
+function eventosParaAnalizar(eventos) {
+  const MAX = 16;
+  const conImg = eventos.filter((e) => e.captura);
+  const clics = conImg.filter((e) => e.tipo === "clic");
+  const otros = conImg.filter((e) => e.tipo !== "clic");
+  const repartir = (l, n) => (l.length <= n ? l : Array.from({ length: n }, (_, i) => l[Math.floor((i * l.length) / n)]));
+  const quedan = new Set([...repartir(clics, Math.min(clics.length, 11)), ...repartir(otros, MAX - Math.min(clics.length, 11))]);
+  return eventos.map((e) => (e.captura && !quedan.has(e) ? { ...e, captura: undefined } : e));
+}
+
+/** 2. Terminó la grabación: se analiza. */
+window.puente.alTerminarAprendizaje(async (grabado) => {
+  const a = agenteActivo();
+  if (!a) return;
+  const fotogramas = grabado.eventos.filter((e) => e.captura).map((e) => e.captura);
+  const acciones = grabado.eventos.filter((e) => e.tipo !== "fotograma").length;
+  mostrarHoja(
+    el("h2", { textContent: "Repasemos lo que me enseñaste" }),
+    el("p", { textContent: `Grabé ${Math.round(grabado.duracion / 1000)} s de vídeo, ${acciones} acciones y ${fotogramas.length} fotogramas.` }),
+    el("div", { className: "ens-cargando", textContent: "Convirtiendo la grabación en pasos…" }),
+  );
+  if (!acciones && !fotogramas.length) {
+    mostrarHoja(
+      el("h2", { textContent: "No grabé nada" }),
+      el("p", { textContent: "No hubo clics ni cambios de pantalla. Prueba otra vez haciendo la tarea mientras se ve la barra roja." }),
+      el("div", { className: "ens-acciones" }, boton("Volver a intentarlo", "", abrirEnsenar), boton("Cerrar", "gris", cerrarEnsenar)),
+    );
+    return;
+  }
+  try {
+    const r = await fetch(`${a.url}/v1/aprendizajes/analizar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${a.clave}` },
+      body: JSON.stringify({ explicacion: grabado.explicacion, eventos: eventosParaAnalizar(grabado.eventos) }),
+    });
+    const d = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(d?.error ?? `Error ${r.status}`);
+    repaso = {
+      titulo: d.titulo,
+      resumen: d.resumen,
+      pasos: d.pasos.map((p) => ({ ...p })),
+      i: 0,
+      fotogramas,
+      video: grabado.video,
+      conIA: d.conIA,
+    };
+    if (!repaso.pasos.length) repaso.pasos.push({ n: 1, accion: grabado.explicacion || "Paso 1", detalle: "", funcion: "", app: "" });
+    pintarRepaso();
+  } catch (err) {
+    mostrarHoja(
+      el("h2", { textContent: "No pude analizar la grabación" }),
+      el("p", { className: "error", textContent: String(err.message ?? err) }),
+      el("div", { className: "ens-acciones" }, boton("Cerrar", "gris", cerrarEnsenar)),
+    );
+  }
+});
+
+window.puente.alCancelarAprendizaje(() => {
+  pintar("Grabación descartada. Cuando quieras, enséñame otra vez.", "agente");
+});
+
+function tiraFotogramas() {
+  const grande = el("img", { className: "ens-grande", alt: "Fotograma ampliado" });
+  const tira = el("div", { className: "ens-tira" });
+  repaso.fotogramas.slice(0, 40).forEach((src, i) => {
+    const img = el("img", { src, alt: `Fotograma ${i + 1}`, title: "Ver en grande" });
+    img.onclick = () => {
+      const mismo = grande.src === src && grande.classList.contains("visible");
+      grande.src = src;
+      grande.classList.toggle("visible", !mismo);
+    };
+    tira.append(img);
+  });
+  return repaso.fotogramas.length ? [tira, grande] : [];
+}
+
+/** 3. Un paso cada vez: correcto, editar o quitar. */
+function pintarRepaso() {
+  const { pasos, i } = repaso;
+  if (i >= pasos.length) return pintarFinal();
+  const p = pasos[i];
+  const accion = el("textarea", { rows: 2, value: p.accion });
+  const detalle = el("textarea", { rows: 2, value: p.detalle, placeholder: "Datos para repetirlo igual (valores, reglas, nombres)" });
+  const leer = () => {
+    p.accion = accion.value.trim();
+    p.detalle = detalle.value.trim();
+  };
+  const progreso = el("div", { className: "ens-progreso" });
+  pasos.forEach((_, k) => progreso.append(el("i", { className: k < i ? "hecho" : k === i ? "actual" : "" })));
+
+  mostrarHoja(
+    el("h2", { textContent: "Repasemos lo que me enseñaste" }),
+    el("p", { textContent: repaso.conIA ? "Convertí la grabación en estos pasos. Corrígeme lo que no esté bien." : "Saqué estos pasos de tus clics y notas. Corrígelos para que queden claros." }),
+    ...tiraFotogramas(),
+    progreso,
+    el(
+      "div",
+      { className: "ens-tarjeta" },
+      el("div", {}, el("span", { className: "ens-num", textContent: String(i + 1) }), el("b", { textContent: `Paso ${i + 1} de ${pasos.length}` })),
+      el("label", { textContent: "Qué se hace" }, accion),
+      el("label", { textContent: "Detalle" }, detalle),
+      p.app || p.funcion ? el("div", { className: "ens-meta", textContent: [p.app, p.funcion].filter(Boolean).join(" · ") }) : null,
+    ),
+    el(
+      "div",
+      { className: "ens-acciones" },
+      boton("Correcto ✓", "", () => {
+        leer();
+        if (!p.accion) return accion.focus();
+        repaso.i++;
+        pintarRepaso();
+      }),
+      boton("Quitar este paso", "gris", () => {
+        pasos.splice(i, 1);
+        pintarRepaso();
+      }),
+    ),
+    el(
+      "div",
+      { className: "ens-acciones" },
+      i > 0
+        ? boton("← Anterior", "gris mini", () => {
+            leer();
+            repaso.i--;
+            pintarRepaso();
+          })
+        : null,
+      boton("+ Añadir un paso después", "gris mini", () => {
+        leer();
+        pasos.splice(i + 1, 0, { n: 0, accion: "", detalle: "", funcion: "", app: "" });
+        repaso.i++;
+        pintarRepaso();
+      }),
+      boton("Descartar todo", "gris mini", descartarRepaso),
+    ),
+  );
+  accion.focus();
+}
+
+async function descartarRepaso() {
+  if (!confirm("¿Descartar este proceso? No aprenderé nada de esta grabación.")) return;
+  cerrarEnsenar();
+}
+
+/** 4. Nombre y guardar. */
+function pintarFinal() {
+  const a = agenteActivo();
+  const titulo = el("input", { type: "text", value: repaso.titulo || "", maxLength: 140, placeholder: "Nombre del proceso" });
+  const resumen = el("textarea", { rows: 2, value: repaso.resumen || "", placeholder: "¿Para qué sirve? ¿Cuándo se hace?" });
+  const err = el("p", { className: "error" });
+  const lista = el("ol", { className: "ens-lista" });
+  repaso.pasos.forEach((p) => lista.append(el("li", { textContent: p.accion + (p.detalle ? ` — ${p.detalle}` : "") })));
+
+  const guardar = boton("Guardar y aprender", "", async () => {
+    if (!titulo.value.trim()) return titulo.focus();
+    guardar.disabled = true;
+    guardar.textContent = "Aprendiendo…";
+    try {
+      const r = await fetch(`${a.url}/v1/aprendizajes`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${a.clave}` },
+        body: JSON.stringify({ titulo: titulo.value.trim(), resumen: resumen.value.trim(), pasos: repaso.pasos }),
+      });
+      const d = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(d?.error ?? `Error ${r.status}`);
+      const video = repaso.video;
+      mostrarHoja(
+        el(
+          "div",
+          { className: "ens-hecho" },
+          el("div", { className: "ens-chispa", textContent: "🧠" }),
+          el("b", { textContent: `¡Aprendí «${d.titulo}»!` }),
+          el("p", { textContent: `${d.pasos} pasos. Ya aparece como una neurona nueva en tu panel, en Aprendizaje. Cuando me pidas algo parecido, lo haré igual.` }),
+        ),
+        el(
+          "div",
+          { className: "ens-acciones" },
+          boton("Enseñarle otro proceso", "", abrirEnsenar),
+          video ? boton("Ver el vídeo", "gris", () => window.puente.verVideoAprendizaje(video)) : null,
+          boton("Listo", "gris", cerrarEnsenar),
+        ),
+      );
+      pintar(`Aprendí un proceso nuevo: «${d.titulo}» (${d.pasos} pasos).`, "agente");
+      repaso = null;
+    } catch (e) {
+      err.textContent = String(e.message ?? e);
+      guardar.disabled = false;
+      guardar.textContent = "Guardar y aprender";
+    }
+  });
+
+  mostrarHoja(
+    el("h2", { textContent: "Ponle nombre al proceso" }),
+    el("label", { textContent: "Nombre" }, titulo),
+    el("label", { textContent: "Para qué sirve" }, resumen),
+    el("p", { textContent: `${repaso.pasos.length} pasos:` }),
+    lista,
+    err,
+    el(
+      "div",
+      { className: "ens-acciones" },
+      guardar,
+      boton("← Volver a los pasos", "gris", () => {
+        repaso.i = Math.max(0, repaso.pasos.length - 1);
+        pintarRepaso();
+      }),
+    ),
+  );
+  titulo.focus();
+}
+
+$("r-ensenar").onclick = abrirEnsenar;
+
+/* ==========================================================================
+   Ajustes: correo
+   ========================================================================== */
+
+async function pintarCorreo() {
+  const c = await window.puente.leerCorreo();
+  $("co-err").textContent = "";
+  $("co-ok").textContent = c ? `Cuenta configurada: ${c.email}` : "";
+  $("co-borrar").hidden = !c;
+  $("co-prov").value = c?.proveedor ?? "gmail";
+  $("co-email").value = c?.email ?? "";
+  $("co-clave").value = "";
+  $("co-clave").placeholder = c?.conClave ? "Guardada (escribe otra para cambiarla)" : "Pégala aquí";
+  $("co-imap").value = c?.imap ?? "";
+  $("co-imap-p").value = c?.imapPuerto ?? "";
+  $("co-smtp").value = c?.smtp ?? "";
+  $("co-smtp-p").value = c?.smtpPuerto ?? "";
+  $("co-servidores").hidden = $("co-prov").value !== "otro";
+}
+
+$("co-prov").onchange = () => ($("co-servidores").hidden = $("co-prov").value !== "otro");
+
+$("co-guardar").onclick = async () => {
+  $("co-err").textContent = "";
+  $("co-ok").textContent = "Probando la conexión…";
+  const g = await window.puente.guardarCorreo({
+    proveedor: $("co-prov").value,
+    email: $("co-email").value,
+    clave: $("co-clave").value,
+    imap: $("co-imap").value,
+    imapPuerto: $("co-imap-p").value,
+    smtp: $("co-smtp").value,
+    smtpPuerto: $("co-smtp-p").value,
+  });
+  if (!g.ok) {
+    $("co-ok").textContent = "";
+    $("co-err").textContent = g.error;
+    return;
+  }
+  const p = await window.puente.probarCorreo();
+  $("co-clave").value = "";
+  $("co-borrar").hidden = false;
+  if (p.ok) $("co-ok").textContent = `✓ Conectado: ${g.correo.email} puede leer y enviar correo.`;
+  else {
+    $("co-ok").textContent = "";
+    $("co-err").textContent = `Guardé la cuenta, pero no conecta: ${p.error}`;
+  }
+};
+
+$("co-borrar").onclick = async () => {
+  if (!confirm("¿Quitar la cuenta de correo de este equipo?")) return;
+  await window.puente.borrarCorreo();
+  pintarCorreo();
 };
 
 /* ==========================================================================

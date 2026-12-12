@@ -86,6 +86,14 @@ async function reenviarChatGet(req, conexion, cabecerasExtra = {}) {
   });
   return new Response(upstream.body, { status: upstream.status, headers: upstream.headers });
 }
+async function reenviarChatDelete(req, conexion, cabecerasExtra = {}) {
+  const url = new URL(req.url);
+  const upstream = await fetch(`${base(conexion)}/api/chat${url.search}`, {
+    method: "DELETE",
+    headers: { "x-app-token": conexion.appToken, ...cabecerasExtra }
+  });
+  return new Response(upstream.body, { status: upstream.status, headers: upstream.headers });
+}
 async function reenviarChatPost(req, conexion, cabecerasExtra = {}) {
   const upstream = await fetch(`${base(conexion)}/api/chat`, {
     method: "POST",
@@ -171,6 +179,17 @@ function createAgentRoutes(opciones = {}) {
   var _a, _b;
   const nombreAgente = (_a = opciones.agente) != null ? _a : "default";
   const almacen = (_b = opciones.almacen) != null ? _b : almacenDeArchivo();
+  async function cabecerasDe(req) {
+    var _a2;
+    if (!opciones.identificar) return {};
+    const id = await opciones.identificar(req);
+    if (!id) return {};
+    const h = {};
+    if (id.userKey) h["x-user-key"] = String(id.userKey).slice(0, 200);
+    if ((_a2 = id.scopes) == null ? void 0 : _a2.length) h["x-user-scopes"] = id.scopes.join(",");
+    if (id.info) h["x-user-info"] = encodeURIComponent(JSON.stringify(id.info));
+    return h;
+  }
   async function exigirAdmin(req) {
     if (!opciones.requireAdmin) {
       return new Response(
@@ -186,7 +205,7 @@ function createAgentRoutes(opciones = {}) {
     if (ruta.length === 0) {
       const conexion = await resolverConexion(almacen, nombreAgente);
       if (!conexion) return new Response("Agente no configurado", { status: 500 });
-      return reenviarChatGet(req, conexion);
+      return reenviarChatGet(req, conexion, await cabecerasDe(req));
     }
     if (ruta[0] === "config") {
       const bloqueo = await exigirAdmin(req);
@@ -202,7 +221,7 @@ function createAgentRoutes(opciones = {}) {
     if (ruta.length === 0) {
       const conexion = await resolverConexion(almacen, nombreAgente);
       if (!conexion) return new Response("Agente no configurado", { status: 500 });
-      return reenviarChatPost(req, conexion);
+      return reenviarChatPost(req, conexion, await cabecerasDe(req));
     }
     const bloqueo = await exigirAdmin(req);
     if (bloqueo) return bloqueo;
@@ -267,9 +286,16 @@ function createAgentRoutes(opciones = {}) {
     await guardarConexion(almacen, nombreAgente, conexion);
     return Response.json({ ok: true, conexion: conexionParaMostrar(conexion) });
   }
-  return { GET: GET2, POST: POST2, PUT: PUT2 };
+  async function DELETE2(req, ctx) {
+    const { ruta = [] } = await ctx.params;
+    if (ruta.length !== 0) return new Response("No encontrado", { status: 404 });
+    const conexion = await resolverConexion(almacen, nombreAgente);
+    if (!conexion) return new Response("Agente no configurado", { status: 500 });
+    return reenviarChatDelete(req, conexion, await cabecerasDe(req));
+  }
+  return { GET: GET2, POST: POST2, PUT: PUT2, DELETE: DELETE2 };
 }
-var { GET, POST, PUT } = createAgentRoutes();
+var { GET, POST, PUT, DELETE } = createAgentRoutes();
 
 // src/server/agentes.ts
 import { promises as fs2 } from "fs";
@@ -523,7 +549,7 @@ function createAgentesAdminRoutes(opciones = {}) {
     if (!actualizado) return new Response("No encontrado", { status: 404 });
     return Response.json({ ok: true, agente: agenteVisible(actualizado, opciones.base) });
   }
-  async function DELETE(req, ctx) {
+  async function DELETE2(req, ctx) {
     const bloqueo = await exigirAdmin(req);
     if (bloqueo) return bloqueo;
     const { ruta = [] } = await ctx.params;
@@ -532,9 +558,10 @@ function createAgentesAdminRoutes(opciones = {}) {
     await almacenAgentes.borrar(slug);
     return Response.json({ ok: true });
   }
-  return { GET: GET2, POST: POST2, PUT: PUT2, DELETE };
+  return { GET: GET2, POST: POST2, PUT: PUT2, DELETE: DELETE2 };
 }
 export {
+  DELETE,
   GET,
   POST,
   PUT,

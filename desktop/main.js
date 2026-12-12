@@ -19,10 +19,17 @@
 const { app, BrowserWindow, ipcMain, screen, Tray, Menu, shell } = require("electron");
 const path = require("path");
 const fs = require("fs");
+const herramientas = require("./herramientas");
+const aprendizaje = require("./aprendizaje");
 
 // La app se llamaba "Agente Orbe": se mantiene su carpeta de datos para que
 // quien actualice no pierda sus agentes vinculados.
-app.setPath("userData", path.join(app.getPath("appData"), "Agente Orbe"));
+// BIAGENTS_PERFIL=<nombre> usa otra carpeta de configuración: para probar sin
+// tocar la instalación de verdad (ver pruebas/probar-escritorio.js).
+app.setPath(
+  "userData",
+  path.join(app.getPath("appData"), process.env.BIAGENTS_PERFIL ? `Agente Orbe (${process.env.BIAGENTS_PERFIL.replace(/[^\w-]/g, "")})` : "Agente Orbe"),
+);
 
 /** Configuración del usuario: agentes vinculados, posición y aspecto. */
 const RUTA_CONFIG = () => path.join(app.getPath("userData"), "config.json");
@@ -473,18 +480,95 @@ ipcMain.on("chat:cerrar", () => ventanaChat?.hide());
  * Carpeta de trabajo del agente, en Documentos/Bi-Agents/<nombre>. Se crea si
  * no existe y se abre en el explorador de archivos.
  */
-ipcMain.handle("carpeta:abrir", async () => {
+function carpetaDeTrabajo() {
   const a = agenteActivo();
-  if (!a) return { ok: false };
+  if (!a) return null;
   const nombre = (a.nombre || "Agente").replace(/[<>:"/\\|?*\x00-\x1f]/g, "").trim() || "Agente";
   const dir = path.join(app.getPath("documents"), "Bi-Agents", nombre);
   fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+ipcMain.handle("carpeta:abrir", async () => {
+  const dir = carpetaDeTrabajo();
+  if (!dir) return { ok: false };
   const error = await shell.openPath(dir);
   return { ok: !error, dir, error };
 });
 ipcMain.on("app:salir", () => app.quit());
 ipcMain.on("abrir-externo", (_e, url) => {
   if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+});
+
+/* ==========================================================================
+   El agente trabajando en el equipo (herramientas)
+   ========================================================================== */
+
+ipcMain.handle("herramientas:catalogo", () => herramientas.catalogo());
+ipcMain.handle("herramientas:describir", (_e, nombre, args) => herramientas.describir(nombre, args));
+ipcMain.handle("herramientas:ejecutar", async (_e, nombre, args) => {
+  try {
+    const resultado = await herramientas.ejecutar(String(nombre), args, carpetaDeTrabajo());
+    return { ok: true, resultado };
+  } catch (err) {
+    return { ok: false, error: String(err?.message ?? err) };
+  }
+});
+
+ipcMain.handle("correo:leer", () => herramientas.correoParaMostrar());
+ipcMain.handle("correo:guardar", (_e, d) => {
+  try {
+    return { ok: true, correo: herramientas.guardarCorreo(d) };
+  } catch (err) {
+    return { ok: false, error: String(err?.message ?? err) };
+  }
+});
+ipcMain.handle("correo:probar", async () => {
+  try {
+    await herramientas.probarCorreo();
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: String(err?.message ?? err) };
+  }
+});
+ipcMain.handle("correo:borrar", () => {
+  herramientas.borrarCorreo();
+  return { ok: true };
+});
+
+/* ==========================================================================
+   Modo aprendizaje (grabar un proceso)
+   ========================================================================== */
+
+ipcMain.handle("aprendizaje:iniciar", (_e, explicacion) => {
+  if (!agenteActivo()) return { ok: false, error: "Vincula un agente primero." };
+  const r = aprendizaje.iniciar(
+    { explicacion: String(explicacion ?? "").slice(0, 1000), carpeta: carpetaDeTrabajo() },
+    (resultado) => {
+      // Terminó: vuelve el chat con lo grabado para repasarlo.
+      ventanaOrbe?.show();
+      if (!ventanaChat?.isVisible()) alternarChat();
+      ventanaChat?.webContents.send("aprendizaje:grabado", resultado);
+    },
+    () => {
+      ventanaOrbe?.show();
+      if (!ventanaChat?.isVisible()) alternarChat();
+      ventanaChat?.webContents.send("aprendizaje:cancelado");
+    },
+  );
+  if (r.ok) {
+    // Se apartan el chat y el orbe para que no salgan en el vídeo.
+    ventanaChat?.hide();
+    ventanaOrbe?.hide();
+  }
+  return r;
+});
+
+ipcMain.handle("aprendizaje:ver-video", async (_e, ruta) => {
+  const dir = carpetaDeTrabajo();
+  if (!dir || typeof ruta !== "string" || !path.resolve(ruta).startsWith(path.join(dir, "Aprendizajes"))) return { ok: false };
+  shell.showItemInFolder(ruta);
+  return { ok: true };
 });
 
 /** El orbe avisa de su estado para que el chat y el orbe vayan a la vez. */

@@ -148,7 +148,7 @@ programarParpadeo();
 
 window.puente?.alCambiarEstado((estado) => {
   orbe.classList.remove("pensando", "hablando");
-  if (estado?.modo === "pensando") orbe.classList.add("pensando");
+  if (estado?.modo === "pensando" || estado?.modo === "trabajando") orbe.classList.add("pensando");
   if (estado?.modo === "hablando") orbe.classList.add("hablando");
 
   const n = Number(estado?.sinLeer ?? 0);

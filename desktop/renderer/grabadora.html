@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+    <title>Grabando — Bi-Agents</title>
+    <style>
+      html, body { margin: 0; background: transparent; font-family: "Segoe UI", system-ui, sans-serif; overflow: hidden; user-select: none; }
+      #barra {
+        margin: 6px;
+        height: 52px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 8px 0 14px;
+        border-radius: 999px;
+        background: rgba(24, 22, 40, 0.92);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+        color: #fff;
+        -webkit-app-region: drag;
+      }
+      #punto { width: 12px; height: 12px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); animation: late 1.4s infinite; flex-shrink: 0; }
+      #barra.pausado #punto { background: #f59e0b; animation: none; }
+      @keyframes late { 0% { box-shadow: 0 0 0 0 rgba(239,68,68,.7); } 70% { box-shadow: 0 0 0 9px rgba(239,68,68,0); } 100% { box-shadow: 0 0 0 0 rgba(239,68,68,0); } }
+      #texto { flex: 1; min-width: 0; line-height: 1.15; }
+      #texto b { font-size: 13px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #texto small { font-size: 11px; opacity: 0.7; white-space: nowrap; }
+      button {
+        -webkit-app-region: no-drag;
+        border: none;
+        border-radius: 999px;
+        height: 34px;
+        padding: 0 12px;
+        font: 600 12px "Segoe UI", system-ui, sans-serif;
+        color: #fff;
+        background: rgba(255, 255, 255, 0.12);
+        cursor: pointer;
+      }
+      button:hover { background: rgba(255, 255, 255, 0.22); }
+      #fin { background: #16a34a; }
+      #fin:hover { background: #15803d; }
+      #cancelar { padding: 0 10px; }
+      #nota-caja { display: none; flex: 1; -webkit-app-region: no-drag; }
+      #barra.escribiendo #nota-caja { display: flex; gap: 6px; }
+      #barra.escribiendo #texto, #barra.escribiendo .normal { display: none; }
+      #nota-caja input { flex: 1; min-width: 0; height: 32px; border-radius: 999px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.1); color: #fff; padding: 0 12px; font: 13px "Segoe UI", system-ui, sans-serif; outline: none; }
+      video, canvas { display: none; }
+    </style>
+  </head>
+  <body>
+    <div id="barra">
+      <span id="punto"></span>
+      <div id="texto"><b id="titulo">Grabando lo que me enseñas</b><small id="detalle">Preparando la pantalla…</small></div>
+      <button class="normal" id="nota" title="Explica este paso con tus palabras">Nota</button>
+      <button class="normal" id="pausa" title="Pausar la grabación">Pausa</button>
+      <button class="normal" id="fin" title="Terminar y repasar los pasos">Terminar</button>
+      <button class="normal" id="cancelar" title="Descartar esta grabación">✕</button>
+      <div id="nota-caja">
+        <input id="nota-texto" placeholder="Explica este paso… (Enter para guardar)" maxlength="500" />
+        <button id="nota-ok">Guardar</button>
+      </div>
+    </div>
+    <video id="video" muted playsinline></video>
+    <canvas id="lienzo"></canvas>
+    <script src="grabadora.js"></script>
+  </body>
+</html>

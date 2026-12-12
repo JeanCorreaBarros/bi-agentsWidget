@@ -466,6 +466,13 @@ export function AgentChat({
   const fileRef = useRef<HTMLInputElement>(null);
   const recRef = useRef<SpeechRecognitionLike | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  /** Leer las respuestas en voz alta (altavoz del campo de escribir, modo rostro). */
+  const [voz, setVoz] = useState(false);
+  const vozRef = useRef(false);
+  vozRef.current = voz;
+  /** "Copiado" pasajero tras copiar la última respuesta. */
+  const [copiado, setCopiado] = useState(false);
+  const hayVozSintetica = typeof window !== "undefined" && "speechSynthesis" in window;
 
   const effTitle = meta?.name ?? title;
   const effEmoji = meta?.avatarEmoji ?? avatarEmoji;
@@ -736,6 +743,7 @@ export function AgentChat({
         acc += decoder.decode(value, { stream: true });
         patchLast(acc);
       }
+      if (vozRef.current) hablar(acc);
     } catch (err) {
       patchLast(`⚠️ Error de red: ${String(err)}`);
     } finally {
@@ -817,6 +825,46 @@ export function AgentChat({
       setMessages([]);
     }
     abrirHistorial();
+  }
+
+  /**
+   * Lee un texto en voz alta con la voz del navegador. Se quitan las marcas
+   * de formato y las sugerencias rápidas para que no se lean símbolos.
+   */
+  function hablar(texto: string) {
+    if (!hayVozSintetica || !texto.trim()) return;
+    const limpio = separarSugerencias(texto)
+      .texto.replace(/```[\s\S]*?```/g, " ")
+      .replace(/[*_`#>|]/g, "")
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      .trim();
+    if (!limpio) return;
+    const u = new SpeechSynthesisUtterance(limpio);
+    u.lang = "es-ES";
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+  }
+
+  function alternarVoz() {
+    setVoz((v) => {
+      if (v && hayVozSintetica) window.speechSynthesis.cancel();
+      return !v;
+    });
+  }
+
+  /** Copia la última respuesta del agente (sin las sugerencias rápidas). */
+  function copiarUltima() {
+    const ultima = [...messages].reverse().find((m) => m.role === "assistant" && typeof m.content === "string" && m.content);
+    if (!ultima || typeof ultima.content !== "string") return;
+    navigator.clipboard?.writeText(separarSugerencias(ultima.content).texto).then(
+      () => {
+        setCopiado(true);
+        setTimeout(() => setCopiado(false), 1600);
+      },
+      () => {
+        /* sin permiso de portapapeles: no pasa nada */
+      },
+    );
   }
 
   /** Empezar de cero, sin borrar lo anterior. */
@@ -914,6 +962,9 @@ export function AgentChat({
         .agc-vidrio-input::placeholder { color: rgba(255, 255, 255, .78); }
         .agc-vidrio > * { position: relative; z-index: 1; }
         .agc-vidrio > .agc-escena { position: absolute; z-index: 0; }
+        .agc-vidrio > .agc-riel { position: absolute; z-index: 2; }
+        .agc-riel-b:hover { background: rgba(255,255,255,.3) !important; transform: scale(1.06); }
+        .agc-riel-b:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
         @keyframes agc-respira {
           0%, 100% { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--agc-a), 0 10px 26px rgba(20,20,60,.4), 0 0 22px var(--agc-a-claro); }
           50%      { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--agc-a), 0 10px 26px rgba(20,20,60,.4), 0 0 38px var(--agc-a-claro); }
@@ -973,32 +1024,87 @@ export function AgentChat({
                 panel — habla con `${endpoint}/config` y compañía, que monta
                 `bivoo-agent-widget/server` con una línea. Sin `showSettings`
                 no aparece nada: el widget se ve igual que antes de esto. */}
-            {showSettings && (
+            {/* En modo rostro, ajustes e historial viven en la barra lateral. */}
+            {showSettings && !V && (
               <button
                 aria-label="Configurar Bi-voo Agents"
                 title="Configurar Bi-voo Agents"
                 onClick={() => (onOpenSettings ? onOpenSettings() : setPanelPropio(true))}
-                style={V ? { ...S.close, ...V.boton } : S.close}
+                style={S.close}
               >
-                <GearGlyph color={V ? "#fff" : "#6b7085"} />
+                <GearGlyph color="#6b7085" />
               </button>
             )}
-            <button
-              aria-label="Conversaciones anteriores"
-              title="Conversaciones anteriores"
-              onClick={() => (verHistorial ? setVerHistorial(false) : abrirHistorial())}
-              style={V ? { ...S.close, ...V.boton } : S.close}
-            >
-              <HistoryGlyph color={V ? "#fff" : verHistorial ? effAccent : "#6b7085"} />
-            </button>
+            {!V && (
+              <button
+                aria-label="Conversaciones anteriores"
+                title="Conversaciones anteriores"
+                onClick={() => (verHistorial ? setVerHistorial(false) : abrirHistorial())}
+                style={S.close}
+              >
+                <HistoryGlyph color={verHistorial ? effAccent : "#6b7085"} />
+              </button>
+            )}
             <button aria-label="Cerrar" onClick={() => setOpen(false)} style={V ? { ...S.close, ...V.boton } : S.close}>
               <CloseGlyph color={V ? "#fff" : "#6b7085"} />
             </button>
           </div>
 
+          {/* Modo rostro: barra de acciones a la izquierda, como la app de
+              escritorio. Solo lo que tiene sentido en una web: nada de
+              carpetas ni vinculación. */}
+          {V && (
+            <div style={V.riel} className="agc-riel" role="toolbar" aria-label="Acciones">
+              {([
+                showSettings && {
+                  k: "ajustes",
+                  t: "Configurar",
+                  i: <GearGlyph color="#fff" />,
+                  f: () => (onOpenSettings ? onOpenSettings() : setPanelPropio(true)),
+                },
+                { k: "nueva", t: "Nueva conversación", i: <PencilGlyph />, f: nuevaConversacion },
+                {
+                  k: "historial",
+                  t: "Conversaciones anteriores",
+                  i: <HistoryGlyph color="#fff" />,
+                  f: () => (verHistorial ? setVerHistorial(false) : abrirHistorial()),
+                  on: verHistorial,
+                },
+                { k: "copiar", t: copiado ? "¡Copiado!" : "Copiar la última respuesta", i: copiado ? <CheckGlyph /> : <CopyGlyph />, f: copiarUltima, on: copiado },
+                allowImages && { k: "imagen", t: "Adjuntar imagen", i: <AttachGlyph color="#fff" />, f: pickImage, on: Boolean(image) },
+                allowVoice &&
+                  speechSupported && {
+                    k: "dictar",
+                    t: listening ? "Detener dictado" : "Dictar por voz",
+                    i: <MicGlyph pulsing={listening} color="#fff" />,
+                    f: toggleListen,
+                    on: listening,
+                  },
+              ] as (AccionRiel | false | undefined)[])
+                .filter((x): x is AccionRiel => Boolean(x))
+                .map((b) => (
+                  <button
+                    key={b.k}
+                    type="button"
+                    title={b.t}
+                    aria-label={b.t}
+                    aria-pressed={b.on ?? undefined}
+                    onClick={b.f}
+                    className="agc-riel-b"
+                    style={{ ...V.rielBoton, ...(b.on ? V.rielActivo : null) }}
+                  >
+                    {b.i}
+                  </button>
+                ))}
+              {allowImages && (
+                <input ref={fileRef} type="file" accept="image/*" onChange={onFileChange} style={{ display: "none" }} />
+              )}
+            </div>
+          )}
+
           {/* Historial: se superpone a los mensajes mientras está abierto */}
           {verHistorial && (
-            <div style={S.histPanel}>
+            <div style={V ? { ...S.histPanel, ...V.historial } : S.histPanel}>
               <button
                 onClick={nuevaConversacion}
                 style={{ ...S.histNueva, background: grad }}
@@ -1163,7 +1269,20 @@ export function AgentChat({
 
           {/* Input */}
           <form onSubmit={send} style={V ? { ...S.form, ...V.form } : S.form}>
-            {(allowImages || (allowVoice && speechSupported)) && (
+            {/* Modo rostro: el altavoz dentro de la píldora, como en el escritorio. */}
+            {V && hayVozSintetica && (
+              <button
+                type="button"
+                onClick={alternarVoz}
+                aria-pressed={voz}
+                aria-label={voz ? "Dejar de leer las respuestas en voz alta" : "Leer las respuestas en voz alta"}
+                title={voz ? "Leyendo en voz alta" : "Leer en voz alta"}
+                style={{ ...V.altavoz, ...(voz ? V.altavozActivo : null) }}
+              >
+                <SpeakerGlyph on={voz} />
+              </button>
+            )}
+            {!V && (allowImages || (allowVoice && speechSupported)) && (
               <div style={S.menuWrap} ref={menuRef}>
                 {allowImages && (
                   <input
@@ -1294,12 +1413,13 @@ export function AgentChat({
           onClick={() => setOpen((v) => !v)}
           style={{
             ...S.fab,
-            // Cerrado: el orbe es el botón. Abierto: círculo con la X.
-            background: open ? grad : "transparent",
-            boxShadow: open ? S.fab.boxShadow : "none",
+            // Cerrado: el orbe es el botón. Abierto: círculo con la X. En modo
+            // rostro se queda siempre la cara (como en el escritorio).
+            background: open && !(V && foto) ? grad : "transparent",
+            boxShadow: open && !(V && foto) ? S.fab.boxShadow : "none",
           }}
         >
-          {open ? (
+          {open && !(V && foto) ? (
             <CloseGlyph color="#fff" />
           ) : V && foto ? (
             // Con rostro: su cara en un círculo con aro de luz y el punto verde.
@@ -1678,6 +1798,53 @@ function CloseGlyph({ color = "#4b4f63" }: { color?: string }) {
         strokeWidth="2.4"
         strokeLinecap="round"
       />
+    </svg>
+  );
+}
+
+/* ---------- Iconos de la barra lateral (modo rostro) ---------- */
+
+type AccionRiel = { k: string; t: string; i: ReactNode; f: () => void; on?: boolean };
+
+function PencilGlyph({ color = "#fff" }: { color?: string }) {
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z" />
+    </svg>
+  );
+}
+
+function CopyGlyph({ color = "#fff" }: { color?: string }) {
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="9" y="9" width="13" height="13" rx="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </svg>
+  );
+}
+
+function CheckGlyph({ color = "#fff" }: { color?: string }) {
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M20 6 9 17l-5-5" />
+    </svg>
+  );
+}
+
+/** Altavoz: con ondas cuando lee en voz alta, tachado cuando no. */
+function SpeakerGlyph({ on, color = "currentColor" }: { on?: boolean; color?: string }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M11 5 6 9H2v6h4l5 4z" />
+      {on ? (
+        <>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+        </>
+      ) : (
+        <path d="m22 9-6 6M16 9l6 6" />
+      )}
     </svg>
   );
 }
@@ -2486,7 +2653,8 @@ function estilosVidrio(accent: string): Record<string, React.CSSProperties> {
       position: "relative",
       zIndex: 1,
       background: "transparent",
-      padding: "12px 14px",
+      // A la izquierda queda sitio para la barra de acciones.
+      padding: "12px 14px 12px 62px",
     },
     agente: {
       background: "rgba(255, 255, 255, 0.2)",
@@ -2503,22 +2671,92 @@ function estilosVidrio(accent: string): Record<string, React.CSSProperties> {
       borderColor: "rgba(255, 255, 255, 0.16)",
       boxShadow: "none",
     },
+    /* El formulario entero es la píldora de vidrio: altavoz, campo y enviar. */
     form: {
       position: "relative",
       zIndex: 1,
-      background: "transparent",
+      gap: 4,
+      margin: "6px 14px 16px 62px",
+      padding: 5,
       borderTop: "none",
-      padding: "8px 14px 16px",
-    },
-    input: {
-      height: 48,
       borderRadius: 999,
-      borderColor: "rgba(255, 255, 255, 0.45)",
+      border: "1px solid rgba(255, 255, 255, 0.45)",
       background: "rgba(255, 255, 255, 0.2)",
-      color: "#fff",
-      padding: "0 18px",
       backdropFilter: "blur(16px)",
       WebkitBackdropFilter: "blur(16px)",
+    },
+    input: {
+      height: 40,
+      minWidth: 0,
+      borderRadius: 999,
+      borderColor: "transparent",
+      background: "transparent",
+      color: "#fff",
+      padding: "0 8px",
+    },
+    altavoz: {
+      flexShrink: 0,
+      display: "grid",
+      placeItems: "center",
+      width: 38,
+      height: 38,
+      padding: 0,
+      border: "none",
+      borderRadius: "50%",
+      background: "transparent",
+      color: "rgba(255, 255, 255, 0.85)",
+      cursor: "pointer",
+    },
+    altavozActivo: {
+      background: "rgba(255, 255, 255, 0.28)",
+      color: "#fff",
+    },
+    /* Historial: tarjeta clara junto a la barra, sin tapar la escena entera. */
+    historial: {
+      position: "relative",
+      zIndex: 1,
+      margin: "4px 14px 10px 62px",
+      borderRadius: 20,
+      background: "rgba(255, 255, 255, 0.9)",
+      backdropFilter: "blur(16px)",
+      WebkitBackdropFilter: "blur(16px)",
+      boxShadow: "0 14px 34px rgba(20, 16, 80, 0.25)",
+      color: "#1b1c28",
+    },
+    /* Barra lateral de acciones, como en la app de escritorio. */
+    riel: {
+      position: "absolute",
+      zIndex: 2,
+      left: 10,
+      top: "50%",
+      transform: "translateY(-50%)",
+      display: "flex",
+      flexDirection: "column",
+      gap: 8,
+      padding: "10px 6px",
+      borderRadius: 999,
+      border: "1px solid rgba(255, 255, 255, 0.3)",
+      background: "rgba(255, 255, 255, 0.14)",
+      backdropFilter: "blur(16px)",
+      WebkitBackdropFilter: "blur(16px)",
+      boxShadow: "0 12px 30px rgba(20, 16, 80, 0.25)",
+    },
+    rielBoton: {
+      display: "grid",
+      placeItems: "center",
+      width: 36,
+      height: 36,
+      padding: 0,
+      borderRadius: "50%",
+      border: "1px solid rgba(255, 255, 255, 0.4)",
+      background: "rgba(255, 255, 255, 0.14)",
+      color: "#fff",
+      cursor: "pointer",
+      transition: "background .2s ease, box-shadow .2s ease, transform .2s ease",
+    },
+    rielActivo: {
+      background: "rgba(255, 255, 255, 0.34)",
+      boxShadow: "0 0 0 3px rgba(255, 255, 255, 0.75)",
     },
     enviar: {
       borderRadius: "50%",

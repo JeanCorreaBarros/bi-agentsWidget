@@ -27,6 +27,21 @@ contextBridge.exposeInMainWorld("puente", {
   /** Crea (si hace falta) y abre la carpeta de trabajo del agente. */
   abrirCarpeta: () => ipcRenderer.invoke("carpeta:abrir"),
 
+  // --- el agente trabajando en el equipo ---
+  herramientas: () => ipcRenderer.invoke("herramientas:catalogo"),
+  describirHerramienta: (nombre, args) => ipcRenderer.invoke("herramientas:describir", nombre, args),
+  ejecutarHerramienta: (nombre, args) => ipcRenderer.invoke("herramientas:ejecutar", nombre, args),
+  leerCorreo: () => ipcRenderer.invoke("correo:leer"),
+  guardarCorreo: (d) => ipcRenderer.invoke("correo:guardar", d),
+  probarCorreo: () => ipcRenderer.invoke("correo:probar"),
+  borrarCorreo: () => ipcRenderer.invoke("correo:borrar"),
+
+  // --- modo aprendizaje ---
+  empezarAprendizaje: (explicacion) => ipcRenderer.invoke("aprendizaje:iniciar", explicacion),
+  alTerminarAprendizaje: (fn) => ipcRenderer.on("aprendizaje:grabado", (_e, d) => fn(d)),
+  alCancelarAprendizaje: (fn) => ipcRenderer.on("aprendizaje:cancelado", () => fn()),
+  verVideoAprendizaje: (ruta) => ipcRenderer.invoke("aprendizaje:ver-video", ruta),
+
   // --- ventanas ---
   clicOrbe: () => ipcRenderer.send("orbe:click"),
   moverOrbe: (dx, dy) => ipcRenderer.send("orbe:mover", { dx, dy }),

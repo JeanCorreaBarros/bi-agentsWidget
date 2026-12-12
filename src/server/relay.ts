@@ -64,6 +64,20 @@ export async function reenviarChatGet(
   return new Response(upstream.body, { status: upstream.status, headers: upstream.headers });
 }
 
+/** DELETE /api/chat?conversation= — borra una conversación del historial. */
+export async function reenviarChatDelete(
+  req: Request,
+  conexion: ConexionAgente,
+  cabecerasExtra: Record<string, string> = {},
+): Promise<Response> {
+  const url = new URL(req.url);
+  const upstream = await fetch(`${base(conexion)}/api/chat${url.search}`, {
+    method: "DELETE",
+    headers: { "x-app-token": conexion.appToken, ...cabecerasExtra },
+  });
+  return new Response(upstream.body, { status: upstream.status, headers: upstream.headers });
+}
+
 /** POST /api/chat — el streaming se reenvía sin bufferizar. Mismo `cabecerasExtra` que reenviarChatGet. */
 export async function reenviarChatPost(
   req: Request,

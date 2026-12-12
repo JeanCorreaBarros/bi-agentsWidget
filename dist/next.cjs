@@ -265,6 +265,11 @@ function AgentChat({
   const fileRef = (0, import_react.useRef)(null);
   const recRef = (0, import_react.useRef)(null);
   const menuRef = (0, import_react.useRef)(null);
+  const [voz, setVoz] = (0, import_react.useState)(false);
+  const vozRef = (0, import_react.useRef)(false);
+  vozRef.current = voz;
+  const [copiado, setCopiado] = (0, import_react.useState)(false);
+  const hayVozSintetica = typeof window !== "undefined" && "speechSynthesis" in window;
   const effTitle = (_a = meta == null ? void 0 : meta.name) != null ? _a : title;
   const effEmoji = (_b = meta == null ? void 0 : meta.avatarEmoji) != null ? _b : avatarEmoji;
   const effAccent = ensureVisibleAccent((_c = meta == null ? void 0 : meta.accentColor) != null ? _c : accent);
@@ -458,6 +463,7 @@ function AgentChat({
         acc += decoder.decode(value, { stream: true });
         patchLast(acc);
       }
+      if (vozRef.current) hablar(acc);
     } catch (err) {
       patchLast(`\u26A0\uFE0F Error de red: ${String(err)}`);
     } finally {
@@ -530,6 +536,34 @@ function AgentChat({
       setMessages([]);
     }
     abrirHistorial();
+  }
+  function hablar(texto) {
+    if (!hayVozSintetica || !texto.trim()) return;
+    const limpio = separarSugerencias(texto).texto.replace(/```[\s\S]*?```/g, " ").replace(/[*_`#>|]/g, "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").trim();
+    if (!limpio) return;
+    const u = new SpeechSynthesisUtterance(limpio);
+    u.lang = "es-ES";
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+  }
+  function alternarVoz() {
+    setVoz((v) => {
+      if (v && hayVozSintetica) window.speechSynthesis.cancel();
+      return !v;
+    });
+  }
+  function copiarUltima() {
+    var _a2;
+    const ultima = [...messages].reverse().find((m) => m.role === "assistant" && typeof m.content === "string" && m.content);
+    if (!ultima || typeof ultima.content !== "string") return;
+    (_a2 = navigator.clipboard) == null ? void 0 : _a2.writeText(separarSugerencias(ultima.content).texto).then(
+      () => {
+        setCopiado(true);
+        setTimeout(() => setCopiado(false), 1600);
+      },
+      () => {
+      }
+    );
   }
   function nuevaConversacion() {
     guardarConv(null);
@@ -620,6 +654,9 @@ function AgentChat({
         .agc-vidrio-input::placeholder { color: rgba(255, 255, 255, .78); }
         .agc-vidrio > * { position: relative; z-index: 1; }
         .agc-vidrio > .agc-escena { position: absolute; z-index: 0; }
+        .agc-vidrio > .agc-riel { position: absolute; z-index: 2; }
+        .agc-riel-b:hover { background: rgba(255,255,255,.3) !important; transform: scale(1.06); }
+        .agc-riel-b:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
         @keyframes agc-respira {
           0%, 100% { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--agc-a), 0 10px 26px rgba(20,20,60,.4), 0 0 22px var(--agc-a-claro); }
           50%      { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--agc-a), 0 10px 26px rgba(20,20,60,.4), 0 0 38px var(--agc-a-claro); }
@@ -650,29 +687,73 @@ function AgentChat({
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: V.estadoPunto }),
           busy ? "Pensando\u2026" : "En l\xEDnea"
         ] }),
-        showSettings && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        showSettings && !V && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
           "button",
           {
             "aria-label": "Configurar Bi-voo Agents",
             title: "Configurar Bi-voo Agents",
             onClick: () => onOpenSettings ? onOpenSettings() : setPanelPropio(true),
-            style: V ? { ...S.close, ...V.boton } : S.close,
-            children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GearGlyph, { color: V ? "#fff" : "#6b7085" })
+            style: S.close,
+            children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GearGlyph, { color: "#6b7085" })
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        !V && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
           "button",
           {
             "aria-label": "Conversaciones anteriores",
             title: "Conversaciones anteriores",
             onClick: () => verHistorial ? setVerHistorial(false) : abrirHistorial(),
-            style: V ? { ...S.close, ...V.boton } : S.close,
-            children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HistoryGlyph, { color: V ? "#fff" : verHistorial ? effAccent : "#6b7085" })
+            style: S.close,
+            children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HistoryGlyph, { color: verHistorial ? effAccent : "#6b7085" })
           }
         ),
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { "aria-label": "Cerrar", onClick: () => setOpen(false), style: V ? { ...S.close, ...V.boton } : S.close, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CloseGlyph, { color: V ? "#fff" : "#6b7085" }) })
       ] }),
-      verHistorial && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: S.histPanel, children: [
+      V && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: V.riel, className: "agc-riel", role: "toolbar", "aria-label": "Acciones", children: [
+        [
+          showSettings && {
+            k: "ajustes",
+            t: "Configurar",
+            i: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GearGlyph, { color: "#fff" }),
+            f: () => onOpenSettings ? onOpenSettings() : setPanelPropio(true)
+          },
+          { k: "nueva", t: "Nueva conversaci\xF3n", i: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PencilGlyph, {}), f: nuevaConversacion },
+          {
+            k: "historial",
+            t: "Conversaciones anteriores",
+            i: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HistoryGlyph, { color: "#fff" }),
+            f: () => verHistorial ? setVerHistorial(false) : abrirHistorial(),
+            on: verHistorial
+          },
+          { k: "copiar", t: copiado ? "\xA1Copiado!" : "Copiar la \xFAltima respuesta", i: copiado ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckGlyph, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CopyGlyph, {}), f: copiarUltima, on: copiado },
+          allowImages && { k: "imagen", t: "Adjuntar imagen", i: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AttachGlyph, { color: "#fff" }), f: pickImage, on: Boolean(image) },
+          allowVoice && speechSupported && {
+            k: "dictar",
+            t: listening ? "Detener dictado" : "Dictar por voz",
+            i: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MicGlyph, { pulsing: listening, color: "#fff" }),
+            f: toggleListen,
+            on: listening
+          }
+        ].filter((x) => Boolean(x)).map((b) => {
+          var _a2;
+          return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            "button",
+            {
+              type: "button",
+              title: b.t,
+              "aria-label": b.t,
+              "aria-pressed": (_a2 = b.on) != null ? _a2 : void 0,
+              onClick: b.f,
+              className: "agc-riel-b",
+              style: { ...V.rielBoton, ...b.on ? V.rielActivo : null },
+              children: b.i
+            },
+            b.k
+          );
+        }),
+        allowImages && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { ref: fileRef, type: "file", accept: "image/*", onChange: onFileChange, style: { display: "none" } })
+      ] }),
+      verHistorial && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: V ? { ...S.histPanel, ...V.historial } : S.histPanel, children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
           "button",
           {
@@ -816,7 +897,19 @@ function AgentChat({
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: S.imgHint, children: "Imagen lista para enviar" })
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", { onSubmit: send, style: V ? { ...S.form, ...V.form } : S.form, children: [
-        (allowImages || allowVoice && speechSupported) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: S.menuWrap, ref: menuRef, children: [
+        V && hayVozSintetica && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          "button",
+          {
+            type: "button",
+            onClick: alternarVoz,
+            "aria-pressed": voz,
+            "aria-label": voz ? "Dejar de leer las respuestas en voz alta" : "Leer las respuestas en voz alta",
+            title: voz ? "Leyendo en voz alta" : "Leer en voz alta",
+            style: { ...V.altavoz, ...voz ? V.altavozActivo : null },
+            children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SpeakerGlyph, { on: voz })
+          }
+        ),
+        !V && (allowImages || allowVoice && speechSupported) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: S.menuWrap, ref: menuRef, children: [
           allowImages && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
             "input",
             {
@@ -929,11 +1022,12 @@ function AgentChat({
           onClick: () => setOpen((v) => !v),
           style: {
             ...S.fab,
-            // Cerrado: el orbe es el botón. Abierto: círculo con la X.
-            background: open ? grad : "transparent",
-            boxShadow: open ? S.fab.boxShadow : "none"
+            // Cerrado: el orbe es el botón. Abierto: círculo con la X. En modo
+            // rostro se queda siempre la cara (como en el escritorio).
+            background: open && !(V && foto) ? grad : "transparent",
+            boxShadow: open && !(V && foto) ? S.fab.boxShadow : "none"
           },
-          children: open ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CloseGlyph, { color: "#fff" }) : V && foto ? (
+          children: open && !(V && foto) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CloseGlyph, { color: "#fff" }) : V && foto ? (
             // Con rostro: su cara en un círculo con aro de luz y el punto verde.
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { style: V.fabFoto, children: [
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { ...V.fabCara, backgroundImage: `url("${foto}")` } }),
@@ -1212,6 +1306,30 @@ function CloseGlyph({ color = "#4b4f63" }) {
       strokeLinecap: "round"
     }
   ) });
+}
+function PencilGlyph({ color = "#fff" }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", { width: "17", height: "17", viewBox: "0 0 24 24", fill: "none", stroke: color, strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M12 20h9" }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z" })
+  ] });
+}
+function CopyGlyph({ color = "#fff" }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", { width: "17", height: "17", viewBox: "0 0 24 24", fill: "none", stroke: color, strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", { x: "9", y: "9", width: "13", height: "13", rx: "2" }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" })
+  ] });
+}
+function CheckGlyph({ color = "#fff" }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", { width: "17", height: "17", viewBox: "0 0 24 24", fill: "none", stroke: color, strokeWidth: "2.4", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M20 6 9 17l-5-5" }) });
+}
+function SpeakerGlyph({ on, color = "currentColor" }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: color, strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M11 5 6 9H2v6h4l5 4z" }),
+    on ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M15.54 8.46a5 5 0 0 1 0 7.07" }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M19.07 4.93a10 10 0 0 1 0 14.14" })
+    ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "m22 9-6 6M16 9l6 6" })
+  ] });
 }
 function HistoryGlyph({ color = "#4b4f63" }) {
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", { width: "19", height: "19", viewBox: "0 0 24 24", fill: "none", children: [
@@ -1851,7 +1969,8 @@ function estilosVidrio(accent) {
       position: "relative",
       zIndex: 1,
       background: "transparent",
-      padding: "12px 14px"
+      // A la izquierda queda sitio para la barra de acciones.
+      padding: "12px 14px 12px 62px"
     },
     agente: {
       background: "rgba(255, 255, 255, 0.2)",
@@ -1868,22 +1987,92 @@ function estilosVidrio(accent) {
       borderColor: "rgba(255, 255, 255, 0.16)",
       boxShadow: "none"
     },
+    /* El formulario entero es la píldora de vidrio: altavoz, campo y enviar. */
     form: {
       position: "relative",
       zIndex: 1,
-      background: "transparent",
+      gap: 4,
+      margin: "6px 14px 16px 62px",
+      padding: 5,
       borderTop: "none",
-      padding: "8px 14px 16px"
-    },
-    input: {
-      height: 48,
       borderRadius: 999,
-      borderColor: "rgba(255, 255, 255, 0.45)",
+      border: "1px solid rgba(255, 255, 255, 0.45)",
       background: "rgba(255, 255, 255, 0.2)",
-      color: "#fff",
-      padding: "0 18px",
       backdropFilter: "blur(16px)",
       WebkitBackdropFilter: "blur(16px)"
+    },
+    input: {
+      height: 40,
+      minWidth: 0,
+      borderRadius: 999,
+      borderColor: "transparent",
+      background: "transparent",
+      color: "#fff",
+      padding: "0 8px"
+    },
+    altavoz: {
+      flexShrink: 0,
+      display: "grid",
+      placeItems: "center",
+      width: 38,
+      height: 38,
+      padding: 0,
+      border: "none",
+      borderRadius: "50%",
+      background: "transparent",
+      color: "rgba(255, 255, 255, 0.85)",
+      cursor: "pointer"
+    },
+    altavozActivo: {
+      background: "rgba(255, 255, 255, 0.28)",
+      color: "#fff"
+    },
+    /* Historial: tarjeta clara junto a la barra, sin tapar la escena entera. */
+    historial: {
+      position: "relative",
+      zIndex: 1,
+      margin: "4px 14px 10px 62px",
+      borderRadius: 20,
+      background: "rgba(255, 255, 255, 0.9)",
+      backdropFilter: "blur(16px)",
+      WebkitBackdropFilter: "blur(16px)",
+      boxShadow: "0 14px 34px rgba(20, 16, 80, 0.25)",
+      color: "#1b1c28"
+    },
+    /* Barra lateral de acciones, como en la app de escritorio. */
+    riel: {
+      position: "absolute",
+      zIndex: 2,
+      left: 10,
+      top: "50%",
+      transform: "translateY(-50%)",
+      display: "flex",
+      flexDirection: "column",
+      gap: 8,
+      padding: "10px 6px",
+      borderRadius: 999,
+      border: "1px solid rgba(255, 255, 255, 0.3)",
+      background: "rgba(255, 255, 255, 0.14)",
+      backdropFilter: "blur(16px)",
+      WebkitBackdropFilter: "blur(16px)",
+      boxShadow: "0 12px 30px rgba(20, 16, 80, 0.25)"
+    },
+    rielBoton: {
+      display: "grid",
+      placeItems: "center",
+      width: 36,
+      height: 36,
+      padding: 0,
+      borderRadius: "50%",
+      border: "1px solid rgba(255, 255, 255, 0.4)",
+      background: "rgba(255, 255, 255, 0.14)",
+      color: "#fff",
+      cursor: "pointer",
+      transition: "background .2s ease, box-shadow .2s ease, transform .2s ease"
+    },
+    rielActivo: {
+      background: "rgba(255, 255, 255, 0.34)",
+      boxShadow: "0 0 0 3px rgba(255, 255, 255, 0.75)"
     },
     enviar: {
       borderRadius: "50%",

@@ -77,6 +77,24 @@ type CrearRutasOpciones = {
      * adivinar por ti — cada app tiene su propio sistema de sesiones.
      */
     requireAdmin?: (req: Request) => boolean | Promise<boolean>;
+    /**
+     * Quién está hablando, sacado de TU sesión (nunca del navegador). Con esto
+     * funciona el historial de conversaciones: el gateway guarda y lista las
+     * conversaciones de cada usuario por separado.
+     *
+     *   identificar: async (req) => ({ userKey: miSesion(req)?.userId })
+     *
+     * `scopes` y `info` son opcionales: permisos y datos para el prompt.
+     */
+    identificar?: (req: Request) => Identidad | null | undefined | Promise<Identidad | null | undefined>;
+};
+type Identidad = {
+    /** Id estable del usuario en tu app. */
+    userKey?: string;
+    /** Permisos planos, p. ej. ["orders:view"]. */
+    scopes?: string[];
+    /** Nombre, rol… para que el agente sepa con quién habla. */
+    info?: Record<string, unknown>;
 };
 type Contexto = {
     params: Promise<{
@@ -87,10 +105,12 @@ declare function createAgentRoutes(opciones?: CrearRutasOpciones): {
     GET: (req: Request, ctx: Contexto) => Promise<Response>;
     POST: (req: Request, ctx: Contexto) => Promise<Response>;
     PUT: (req: Request, ctx: Contexto) => Promise<Response>;
+    DELETE: (req: Request, ctx: Contexto) => Promise<Response>;
 };
 declare const GET: (req: Request, ctx: Contexto) => Promise<Response>;
 declare const POST: (req: Request, ctx: Contexto) => Promise<Response>;
 declare const PUT: (req: Request, ctx: Contexto) => Promise<Response>;
+declare const DELETE: (req: Request, ctx: Contexto) => Promise<Response>;
 
 /**
  * La parte de "varios agentes por configuración" que también corre en el
@@ -305,4 +325,4 @@ declare function createAgentesAdminRoutes(opciones?: OpcionesComunes): {
     }) => Promise<Response>;
 };
 
-export { type AccesoAgente, type AlmacenAgentes, type AlmacenConfig, type Audiencia, type CambiosAccesoAgente, type ConexionAgente, type ConfigAgentes, type CrearRutasOpciones, GET, type NuevoAccesoAgente, POST, PUT, agenteParaRuta, almacenAgentesDeArchivo, almacenDeArchivo, createAgentRoutes, createAgentePublicoRoute, createAgentesAdminRoutes, createAgentesListado, endpointDe, saneaExclusiones, saneaRuta, saneaSlug };
+export { type AccesoAgente, type AlmacenAgentes, type AlmacenConfig, type Audiencia, type CambiosAccesoAgente, type ConexionAgente, type ConfigAgentes, type CrearRutasOpciones, DELETE, GET, type Identidad, type NuevoAccesoAgente, POST, PUT, agenteParaRuta, almacenAgentesDeArchivo, almacenDeArchivo, createAgentRoutes, createAgentePublicoRoute, createAgentesAdminRoutes, createAgentesListado, endpointDe, saneaExclusiones, saneaRuta, saneaSlug };
