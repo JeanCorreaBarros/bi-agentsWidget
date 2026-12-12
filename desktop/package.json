@@ -48,7 +48,8 @@
     },
     "asarUnpack": [
       "**/*.node"
-    ]
+    ],
+    "npmRebuild": false
   },
   "dependencies": {
     "imapflow": "^2.12.2",
